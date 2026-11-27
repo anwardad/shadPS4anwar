@@ -51,6 +51,18 @@ if (NOT TARGET ZLIB::ZLIB)
     set(ZLIB_ENABLE_TESTS OFF)
     set(WITH_GTEST OFF)
     set(WITH_NEW_STRATEGIES ON)
+
+    # For the Ivy Bridge build, omit zlib-ng's AVX2 and AVX-512
+    # implementations. Keep runtime CPU detection enabled so zlib-ng can
+    # dispatch among the remaining implementations supported by the host.
+    if (SHADPS4_CPU_TARGET STREQUAL "ivybridge")
+        set(WITH_RUNTIME_CPU_DETECTION ON CACHE BOOL "" FORCE)
+        set(WITH_AVX2 OFF CACHE BOOL "" FORCE)
+        set(WITH_AVX512 OFF CACHE BOOL "" FORCE)
+        set(WITH_AVX512VNNI OFF CACHE BOOL "" FORCE)
+        set(WITH_VPCLMULQDQ OFF CACHE BOOL "" FORCE)
+    endif()
+
     set(ZLIB_COMPAT ON CACHE BOOL "" FORCE)
     include(FetchContent)
     FetchContent_Declare(
