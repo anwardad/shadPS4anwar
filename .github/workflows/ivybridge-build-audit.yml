@@ -30,26 +30,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            clang-19 \
-            mold \
-            ninja-build \
-            build-essential \
-            libx11-dev \
-            libxext-dev \
-            libwayland-dev \
-            libdecor-0-dev \
-            libxkbcommon-dev \
-            libglfw3-dev \
-            libgles2-mesa-dev \
-            libfuse2 \
-            libasound2-dev \
-            libpulse-dev \
-            libopenal-dev \
-            libudev-dev \
-            libxcursor-dev \
-            libxi-dev \
-            libxss-dev \
-            libxtst-dev
+            clang-19 mold ninja-build build-essential \
+            libx11-dev libxext-dev libwayland-dev libdecor-0-dev \
+            libxkbcommon-dev libglfw3-dev libgles2-mesa-dev libfuse2 \
+            libasound2-dev libpulse-dev libopenal-dev libudev-dev \
+            libxcursor-dev libxi-dev libxss-dev libxtst-dev
 
       - name: Configure for Ivy Bridge
         run: |
@@ -62,7 +47,7 @@ jobs:
             -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=mold" \
             -DCMAKE_SHARED_LINKER_FLAGS="-fuse-ld=mold"
 
-      - name: Audit compile commands for Ivy Bridge flags
+      - name: Audit C and C++ compile commands for Ivy Bridge
         run: |
           python3 - <<'PY'
           import json
@@ -74,44 +59,46 @@ jobs:
           if not entries:
               raise SystemExit("compile_commands.json is empty")
 
-          required = [
-              "-march=ivybridge",
-              "-mno-avx2",
-              "-mno-fma",
-              "-mno-bmi",
-              "-mno-bmi2",
-          ]
-          enabling = re.compile(r"(?:^|\s)-m(?:avx2|fma|bmi|bmi2)(?:\s|$)")
+          code_extensions = {".c", ".cc", ".cpp", ".cxx", ".c++", ".m", ".mm"}
+          code_entries = [e for e in entries if Path(e["file"]).suffix.lower() in code_extensions]
+          if not code_entries:
+              raise SystemExit("No C/C++ source entries found in compile_commands.json")
+
+          required = ["-march=ivybridge", "-mno-avx2", "-mno-fma", "-mno-bmi", "-mno-bmi2"]
+          enabling = re.compile(r"(?:^|\s)-m(?:avx2|avx512[a-z0-9]*|fma|bmi|bmi2)(?:\s|$)", re.I)
           failures = []
-          for entry in entries:
+          for entry in code_entries:
               command = entry.get("command") or " ".join(entry.get("arguments", []))
+              source = entry.get("file", "<unknown>")
               missing = [flag for flag in required if flag not in command]
               if missing:
-                  failures.append((entry.get("file", "<unknown>"), "missing " + ", ".join(missing)))
-              if "-march=x86-64-v3" in command or "-march=native" in command:
-                  failures.append((entry.get("file", "<unknown>"), "newer/native march override found"))
+                  failures.append((source, "missing " + ", ".join(missing)))
+              if re.search(r"(?:^|\s)-march=(?:x86-64-v3|native)(?:\s|$)", command):
+                  failures.append((source, "newer/native -march override found"))
               if enabling.search(command):
-                  failures.append((entry.get("file", "<unknown>"), "AVX2/FMA/BMI enabling flag found"))
+                  failures.append((source, "AVX2/AVX-512/FMA/BMI enabling flag found"))
+              normalized = source.replace("\\", "/").lower()
+              if "zlib-ng/arch/x86/" in normalized and re.search(r"avx2|avx512", normalized):
+                  failures.append((source, "AVX2/AVX-512 zlib-ng source should be disabled for legacy build"))
 
+          print(f"Audited C/C++ entries: {len(code_entries)}; non-C/C++ entries (including any resources): {len(entries)-len(code_entries)}.")
           if failures:
-              for file, problem in failures[:100]:
-                  print(f"FAIL: {file}: {problem}")
-              raise SystemExit(f"Ivy Bridge compile-flag audit failed ({len(failures)} issue(s))")
-
-          print(f"PASS: checked {len(entries)} compile commands; Ivy Bridge flags are present and no AVX2/FMA/BMI enabling flags were found.")
+              for source, problem in failures[:100]:
+                  print(f"FAIL: {source}: {problem}")
+              raise SystemExit(f"Ivy Bridge C/C++ compile-flag audit failed ({len(failures)} issue(s))")
+          print("PASS: all C/C++ translation units use Ivy Bridge flags; no AVX2/AVX-512/FMA/BMI flags or zlib-ng AVX2/AVX-512 sources found.")
           PY
 
       - name: Build shadPS4
         run: cmake --build build --parallel 2
 
-      - name: Smoke-test Linux executable on the runner
-        run: |
-          ./build/shadps4 --help
+      - name: Smoke-test Linux executable on runner
+        run: ./build/shadps4 --help
 
       - name: Upload Linux executable and compile audit data
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v4
         with:
-          name: shadPS4-linux-ivybridge-avx1-audit
+          name: shadPS4-linux-ivybridge-avx1-audit-v2
           path: |
             build/shadps4
             build/compile_commands.json
