@@ -268,14 +268,17 @@ static bool FilterNoSSE4a(const ZydisDecodedOperand*) {
 }
 
 static bool FilterIntelCPU(const ZydisDecodedOperand*) {
-#if defined(__APPLE__)
-    // Rosetta seems to emulate the reciprocal instructions with exact Intel results
-    // so we enable our reciprocal translation there too
-    return true;
-#endif
-
     Cpu cpu;
-    return cpu.has(Cpu::tINTEL);
+
+    // GenerateReciprocalInstruction uses VGATHERDPS and 256-bit integer AVX
+    // operations, which require AVX2. Do not generate this patch on Ivy Bridge
+    // or any other CPU that does not expose AVX2; leave RCPPS/RSQRTPS native.
+#if defined(__APPLE__)
+    // Rosetta's reciprocal behavior still needs the AVX2 code generator path.
+    return cpu.has(Cpu::tAVX2);
+#else
+    return cpu.has(Cpu::tINTEL) && cpu.has(Cpu::tAVX2);
+#endif
 }
 
 static void GenerateReciprocalInstruction(void* address, const ZydisDecodedInstruction& instruction,
