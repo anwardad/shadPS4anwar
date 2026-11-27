@@ -24,11 +24,9 @@ jobs:
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
           if (-not $vs) { throw "Visual Studio installation was not found." }
-
           $bin = Join-Path $vs 'VC\Tools\Llvm\x64\bin'
           $compiler = Join-Path $bin 'clang-cl.exe'
           if (-not (Test-Path $compiler)) { throw "clang-cl was not found at $compiler" }
-
           & $compiler --version
           $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           "CLANG_CL=$($compiler -replace '\\','/')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
@@ -43,35 +41,48 @@ jobs:
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON `
             -DSHADPS4_CPU_TARGET=ivybridge
 
-      - name: Audit compile commands for Ivy Bridge flags
+      - name: Audit C and C++ compile commands for Ivy Bridge
         shell: pwsh
         run: |
-          $entries = Get-Content build/compile_commands.json -Raw | ConvertFrom-Json
-          if (-not $entries -or $entries.Count -eq 0) { throw "compile_commands.json is empty" }
+          $entries = @(Get-Content build/compile_commands.json -Raw | ConvertFrom-Json)
+          if ($entries.Count -eq 0) { throw "compile_commands.json is empty" }
+
+          # .rc entries are Windows resource scripts, not CPU machine-code translation units.
+          $codeExtensions = @('.c', '.cc', '.cpp', '.cxx', '.c++', '.m', '.mm')
+          $codeEntries = @($entries | Where-Object {
+            [IO.Path]::GetExtension($_.file).ToLowerInvariant() -in $codeExtensions
+          })
+          $resourceEntries = @($entries | Where-Object {
+            [IO.Path]::GetExtension($_.file).ToLowerInvariant() -eq '.rc'
+          })
+          if ($codeEntries.Count -eq 0) { throw "No C/C++ source entries found in compile_commands.json" }
 
           $required = @('-march=ivybridge', '-mno-avx2', '-mno-fma', '-mno-bmi', '-mno-bmi2')
-          $failures = @()
-          foreach ($entry in $entries) {
-            $command = $entry.command
+          $failures = [System.Collections.Generic.List[string]]::new()
+          foreach ($entry in $codeEntries) {
+            $command = if ($entry.command) { [string]$entry.command } else { ($entry.arguments -join ' ') }
             foreach ($flag in $required) {
               if (-not $command.Contains($flag)) {
-                $failures += "$($entry.file): missing $flag"
+                $failures.Add("$($entry.file): missing $flag")
               }
             }
-            if ($command.Contains('-march=x86-64-v3') -or $command.Contains('-march=native')) {
-              $failures += "$($entry.file): newer/native march override found"
+            if ($command -match '(?i)(?:^|\s)-march=(x86-64-v3|native)(?:\s|$)') {
+              $failures.Add("$($entry.file): newer/native -march override found")
             }
-            if ($command -match '(?<!\S)-m(avx2|fma|bmi|bmi2)(?=\s|$)') {
-              $failures += "$($entry.file): AVX2/FMA/BMI enabling flag found"
+            if ($command -match '(?i)(?:^|\s)-m(avx2|avx512[a-z0-9]*|fma|bmi|bmi2)(?:\s|$)|/arch:(AVX2|AVX512)') {
+              $failures.Add("$($entry.file): AVX2/AVX-512/FMA/BMI enabling flag found")
+            }
+            if ($entry.file -match '(?i)zlib-ng[/\\]arch[/\\]x86[/\\].*(avx2|avx512)') {
+              $failures.Add("$($entry.file): AVX2/AVX-512 zlib-ng source should be disabled for legacy build")
             }
           }
 
+          Write-Host "Audited C/C++ entries: $($codeEntries.Count); skipped Windows resource entries: $($resourceEntries.Count)."
           if ($failures.Count -gt 0) {
-            $failures | Select-Object -First 100 | Write-Host
-            throw "Ivy Bridge compile-flag audit failed with $($failures.Count) issue(s)"
+            $failures | Select-Object -First 100 | ForEach-Object { Write-Host $_ }
+            throw "Ivy Bridge C/C++ compile-flag audit failed with $($failures.Count) issue(s)"
           }
-
-          Write-Host "PASS: checked $($entries.Count) compile commands; Ivy Bridge flags are present and no AVX2/FMA/BMI enabling flags were found."
+          Write-Host "PASS: all C/C++ translation units use the Ivy Bridge baseline; no AVX2/AVX-512/FMA/BMI enabling flags or zlib-ng AVX2/AVX-512 files found."
 
       - name: Build shadPS4
         shell: pwsh
@@ -86,7 +97,7 @@ jobs:
       - name: Upload Windows executable and compile audit data
         uses: actions/upload-artifact@v4
         with:
-          name: shadPS4-windows-IvyBridge-AVX1-audit
+          name: shadPS4-windows-IvyBridge-AVX1-audit-v2
           path: |
             build/shadPS4.exe
             build/compile_commands.json
