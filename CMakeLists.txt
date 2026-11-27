@@ -60,10 +60,34 @@ else()
     message(FATAL_ERROR "Unsupported CPU architecture: ${BASE_ARCHITECTURE}")
 endif()
 
+# Select the minimum x86-64 CPU instruction-set target.
+# Keep x86-64-v3 as the default so existing builds retain their current behavior.
+set(SHADPS4_CPU_TARGET "x86-64-v3" CACHE STRING
+    "CPU instruction-set target for x86-64 builds")
+set_property(CACHE SHADPS4_CPU_TARGET PROPERTY STRINGS
+    "x86-64-v3" "ivybridge" "x86-64")
+
 if (ARCHITECTURE STREQUAL "x86_64")
-    # Target x86-64-v3 CPU architecture as this is a good balance between supporting performance critical
-    # instructions like AVX2 and maintaining support for older CPUs.
-    add_compile_options(-march=x86-64-v3)
+    if (SHADPS4_CPU_TARGET STREQUAL "x86-64-v3")
+        message(STATUS "CPU target: x86-64-v3")
+        add_compile_options(-march=x86-64-v3)
+    elseif (SHADPS4_CPU_TARGET STREQUAL "ivybridge")
+        message(STATUS "CPU target: Intel Ivy Bridge (AVX1; AVX2/FMA/BMI disabled)")
+        add_compile_options(
+            -march=ivybridge
+            -mno-avx2
+            -mno-fma
+            -mno-bmi
+            -mno-bmi2
+        )
+    elseif (SHADPS4_CPU_TARGET STREQUAL "x86-64")
+        message(STATUS "CPU target: generic x86-64")
+        add_compile_options(-march=x86-64)
+    else()
+        message(FATAL_ERROR
+            "Unsupported SHADPS4_CPU_TARGET='${SHADPS4_CPU_TARGET}'. "
+            "Choose x86-64-v3, ivybridge, or x86-64.")
+    endif()
 endif()
 
 cmake_host_system_information(RESULT PROC_INFO QUERY PROCESSOR_DESCRIPTION)
