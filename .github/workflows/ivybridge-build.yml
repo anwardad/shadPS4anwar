@@ -1,25 +1,35 @@
+# SPDX-FileCopyrightText: 2026 shadPS4 Emulator Project
+# SPDX-License-Identifier: GPL-2.0-or-later
 
-name: Ivy Bridge Experimental Build
+name: Ivy Bridge AVX1 Build
 
 on:
   workflow_dispatch:
 
-jobs:
-  build:
-    runs-on: ubuntu-24.04
+permissions:
+  contents: read
 
+jobs:
+  build-linux-ivybridge:
+    name: Linux x86-64 / Ivy Bridge (AVX1)
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout shadPS4
-        uses: actions/checkout@v4
+      - name: Checkout repository and submodules
+        uses: actions/checkout@v6
         with:
           submodules: recursive
 
-      - name: Install dependencies
+      - name: Add LLVM repository
         run: |
-          sudo apt update
-          sudo apt install -y \
+          wget -O - https://apt.llvm.org/llvm-snapshot.gpg.key | sudo apt-key add -
+          sudo add-apt-repository 'deb http://apt.llvm.org/noble/ llvm-toolchain-noble-19 main'
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
             clang-19 \
-            cmake \
+            mold \
             ninja-build \
             build-essential \
             libx11-dev \
@@ -27,29 +37,49 @@ jobs:
             libwayland-dev \
             libdecor-0-dev \
             libxkbcommon-dev \
+            libglfw3-dev \
+            libgles2-mesa-dev \
+            libfuse2 \
+            libasound2-dev \
+            libpulse-dev \
+            libopenal-dev \
+            libudev-dev \
             libxcursor-dev \
             libxi-dev \
             libxss-dev \
-            libxtst-dev \
-            libudev-dev \
-            libasound2-dev \
-            libpulse-dev \
-            libopenal-dev
+            libxtst-dev
+
+      - name: Show runner and compiler information
+        run: |
+          uname -a
+          clang++-19 --version
+          lscpu
 
       - name: Configure for Ivy Bridge
         run: |
-          cmake -S . -B build -G Ninja \
+          cmake --fresh -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER=clang-19 \
             -DCMAKE_CXX_COMPILER=clang++-19 \
-            -DCMAKE_C_FLAGS="-march=ivybridge" \
-            -DCMAKE_CXX_FLAGS="-march=ivybridge"
+            -DSHADPS4_CPU_TARGET=ivybridge \
+            -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=mold" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-fuse-ld=mold"
 
-      - name: Build
+      - name: Verify the Ivy Bridge compiler target was applied
+        run: |
+          grep -m 1 -- '-march=ivybridge' build/build.ninja
+
+      - name: Build shadPS4
         run: cmake --build build --parallel 2
 
-      - name: Upload executable
-        uses: actions/upload-artifact@v4
+      - name: Inspect output
+        run: |
+          file build/shadps4
+          ls -lh build/shadps4
+
+      - name: Upload Ivy Bridge build
+        uses: actions/upload-artifact@v7
         with:
-          name: shadPS4-IvyBridge-experimental
+          name: shadPS4-linux-ivybridge-avx1
           path: build/shadps4
+          if-no-files-found: error
