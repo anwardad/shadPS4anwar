@@ -1,0 +1,93 @@
+# SPDX-FileCopyrightText: 2026 shadPS4 Emulator Project
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+name: Ivy Bridge AVX1 Windows Audit Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-2025-vs2026
+
+    steps:
+      - name: Checkout repository and submodules
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Locate Visual Studio clang-cl
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          if (-not $vs) { throw "Visual Studio installation was not found." }
+
+          $bin = Join-Path $vs 'VC\Tools\Llvm\x64\bin'
+          $compiler = Join-Path $bin 'clang-cl.exe'
+          if (-not (Test-Path $compiler)) { throw "clang-cl was not found at $compiler" }
+
+          & $compiler --version
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "CLANG_CL=$($compiler -replace '\\','/')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Configure for Ivy Bridge
+        shell: pwsh
+        run: |
+          cmake --fresh -S . -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_C_COMPILER="$env:CLANG_CL" `
+            -DCMAKE_CXX_COMPILER="$env:CLANG_CL" `
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON `
+            -DSHADPS4_CPU_TARGET=ivybridge
+
+      - name: Audit compile commands for Ivy Bridge flags
+        shell: pwsh
+        run: |
+          $entries = Get-Content build/compile_commands.json -Raw | ConvertFrom-Json
+          if (-not $entries -or $entries.Count -eq 0) { throw "compile_commands.json is empty" }
+
+          $required = @('-march=ivybridge', '-mno-avx2', '-mno-fma', '-mno-bmi', '-mno-bmi2')
+          $failures = @()
+          foreach ($entry in $entries) {
+            $command = $entry.command
+            foreach ($flag in $required) {
+              if (-not $command.Contains($flag)) {
+                $failures += "$($entry.file): missing $flag"
+              }
+            }
+            if ($command.Contains('-march=x86-64-v3') -or $command.Contains('-march=native')) {
+              $failures += "$($entry.file): newer/native march override found"
+            }
+            if ($command -match '(?<!\S)-m(avx2|fma|bmi|bmi2)(?=\s|$)') {
+              $failures += "$($entry.file): AVX2/FMA/BMI enabling flag found"
+            }
+          }
+
+          if ($failures.Count -gt 0) {
+            $failures | Select-Object -First 100 | Write-Host
+            throw "Ivy Bridge compile-flag audit failed with $($failures.Count) issue(s)"
+          }
+
+          Write-Host "PASS: checked $($entries.Count) compile commands; Ivy Bridge flags are present and no AVX2/FMA/BMI enabling flags were found."
+
+      - name: Build shadPS4
+        shell: pwsh
+        run: cmake --build build --config Release --parallel $env:NUMBER_OF_PROCESSORS
+
+      - name: Smoke-test Windows executable
+        shell: pwsh
+        run: |
+          & .\build\shadPS4.exe --help
+          if ($LASTEXITCODE -ne 0) { throw "shadPS4 --help failed with exit code $LASTEXITCODE" }
+
+      - name: Upload Windows executable and compile audit data
+        uses: actions/upload-artifact@v4
+        with:
+          name: shadPS4-windows-IvyBridge-AVX1-audit
+          path: |
+            build/shadPS4.exe
+            build/compile_commands.json
+          if-no-files-found: error
