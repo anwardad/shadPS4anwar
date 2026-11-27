@@ -1,0 +1,55 @@
+
+name: Ivy Bridge Experimental Build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout shadPS4
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y \
+            clang-19 \
+            cmake \
+            ninja-build \
+            build-essential \
+            libx11-dev \
+            libxext-dev \
+            libwayland-dev \
+            libdecor-0-dev \
+            libxkbcommon-dev \
+            libxcursor-dev \
+            libxi-dev \
+            libxss-dev \
+            libxtst-dev \
+            libudev-dev \
+            libasound2-dev \
+            libpulse-dev \
+            libopenal-dev
+
+      - name: Configure for Ivy Bridge
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang-19 \
+            -DCMAKE_CXX_COMPILER=clang++-19 \
+            -DCMAKE_C_FLAGS="-march=ivybridge" \
+            -DCMAKE_CXX_FLAGS="-march=ivybridge"
+
+      - name: Build
+        run: cmake --build build --parallel 2
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: shadPS4-IvyBridge-experimental
+          path: build/shadps4
