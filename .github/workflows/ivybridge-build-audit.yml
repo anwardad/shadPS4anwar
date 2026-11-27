@@ -1,0 +1,118 @@
+# SPDX-FileCopyrightText: 2026 shadPS4 Emulator Project
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+name: Ivy Bridge AVX1 Linux Audit Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-linux-ivybridge:
+    name: Linux x86-64 / Ivy Bridge AVX1 audit
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository and submodules
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Add LLVM repository
+        run: |
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key \
+            | sudo gpg --dearmor -o /usr/share/keyrings/llvm-archive-keyring.gpg
+          echo "deb [signed-by=/usr/share/keyrings/llvm-archive-keyring.gpg] http://apt.llvm.org/noble/ llvm-toolchain-noble-19 main" \
+            | sudo tee /etc/apt/sources.list.d/llvm-19.list
+
+      - name: Install build and CPU-emulation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang-19 \
+            mold \
+            ninja-build \
+            build-essential \
+            libx11-dev \
+            libxext-dev \
+            libwayland-dev \
+            libdecor-0-dev \
+            libxkbcommon-dev \
+            libglfw3-dev \
+            libgles2-mesa-dev \
+            libfuse2 \
+            libasound2-dev \
+            libpulse-dev \
+            libopenal-dev \
+            libudev-dev \
+            libxcursor-dev \
+            libxi-dev \
+            libxss-dev \
+            libxtst-dev
+
+      - name: Configure for Ivy Bridge
+        run: |
+          cmake --fresh -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang-19 \
+            -DCMAKE_CXX_COMPILER=clang++-19 \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DSHADPS4_CPU_TARGET=ivybridge \
+            -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=mold" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-fuse-ld=mold"
+
+      - name: Audit compile commands for Ivy Bridge flags
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          import sys
+          from pathlib import Path
+
+          entries = json.loads(Path("build/compile_commands.json").read_text())
+          if not entries:
+              raise SystemExit("compile_commands.json is empty")
+
+          required = [
+              "-march=ivybridge",
+              "-mno-avx2",
+              "-mno-fma",
+              "-mno-bmi",
+              "-mno-bmi2",
+          ]
+          enabling = re.compile(r"(?:^|\s)-m(?:avx2|fma|bmi|bmi2)(?:\s|$)")
+          failures = []
+          for entry in entries:
+              command = entry.get("command") or " ".join(entry.get("arguments", []))
+              missing = [flag for flag in required if flag not in command]
+              if missing:
+                  failures.append((entry.get("file", "<unknown>"), "missing " + ", ".join(missing)))
+              if "-march=x86-64-v3" in command or "-march=native" in command:
+                  failures.append((entry.get("file", "<unknown>"), "newer/native march override found"))
+              if enabling.search(command):
+                  failures.append((entry.get("file", "<unknown>"), "AVX2/FMA/BMI enabling flag found"))
+
+          if failures:
+              for file, problem in failures[:100]:
+                  print(f"FAIL: {file}: {problem}")
+              raise SystemExit(f"Ivy Bridge compile-flag audit failed ({len(failures)} issue(s))")
+
+          print(f"PASS: checked {len(entries)} compile commands; Ivy Bridge flags are present and no AVX2/FMA/BMI enabling flags were found.")
+          PY
+
+      - name: Build shadPS4
+        run: cmake --build build --parallel 2
+
+      - name: Smoke-test Linux executable on the runner
+        run: |
+          ./build/shadps4 --help
+
+      - name: Upload Linux executable and compile audit data
+        uses: actions/upload-artifact@v7
+        with:
+          name: shadPS4-linux-ivybridge-avx1-audit
+          path: |
+            build/shadps4
+            build/compile_commands.json
+          if-no-files-found: error
