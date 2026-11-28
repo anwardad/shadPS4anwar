@@ -307,6 +307,32 @@ static bool FilterNoBMI1Andn(const ZydisDecodedOperand* operands) {
            operands[2].type == ZYDIS_OPERAND_TYPE_MEMORY;
 }
 
+static bool FilterNoBMI1Bextr(const ZydisDecodedOperand* operands) {
+    Cpu cpu;
+    if (cpu.has(Cpu::tBMI1)) {
+        return false;
+    }
+
+    // BEXTR requires a GPR destination and a GPR control operand. RSP/ESP
+    // destinations are deliberately excluded because the replacement uses
+    // the host stack for temporary storage.
+    const auto is_gpr = [](ZydisRegister reg) {
+        return (reg >= ZYDIS_REGISTER_EAX && reg <= ZYDIS_REGISTER_R15D) ||
+               (reg >= ZYDIS_REGISTER_RAX && reg <= ZYDIS_REGISTER_R15);
+    };
+    if (operands[0].type != ZYDIS_OPERAND_TYPE_REGISTER ||
+        !is_gpr(operands[0].reg.value) || operands[0].reg.value == ZYDIS_REGISTER_RSP ||
+        operands[0].reg.value == ZYDIS_REGISTER_ESP ||
+        operands[2].type != ZYDIS_OPERAND_TYPE_REGISTER || !is_gpr(operands[2].reg.value)) {
+        return false;
+    }
+
+    if (operands[1].type == ZYDIS_OPERAND_TYPE_REGISTER) {
+        return is_gpr(operands[1].reg.value);
+    }
+    return operands[1].type == ZYDIS_OPERAND_TYPE_MEMORY;
+}
+
 static void GenerateBLSI(void* address, const ZydisDecodedInstruction& instruction,
                          const ZydisDecodedOperand* operands, Xbyak::CodeGenerator& c) {
     ASSERT_MSG(instruction.operand_width == 32 || instruction.operand_width == 64,
@@ -381,6 +407,197 @@ static void GenerateBLSI(void* address, const ZydisDecodedInstruction& instructi
     c.stc();
     c.L(result_is_zero);
     c.pop(scratch);
+    c.lea(rsp, ptr[rsp + red_zone_size]);
+}
+
+// BEXTR extracts LEN bits from SRC, starting at START. START is control[7:0]
+// and LEN is control[15:8]. This replacement keeps the operation available on
+// hosts such as Ivy Bridge that do not implement BMI1.
+static void GenerateBEXTR(void* address, const ZydisDecodedInstruction& instruction,
+                          const ZydisDecodedOperand* operands, Xbyak::CodeGenerator& c) {
+    ASSERT_MSG(instruction.operand_width == 32 || instruction.operand_width == 64,
+               "BEXTR operand width must be 32 or 64 bits");
+
+    const auto dst = ZydisToXbyakRegisterOperand(operands[0]);
+    const bool is_64bit = instruction.operand_width == 64;
+    const bool dst_is_rcx = dst.getIdx() == rcx.getIdx();
+    const bool src_is_reg = operands[1].type == ZYDIS_OPERAND_TYPE_REGISTER;
+    const bool control_is_rsp = operands[2].reg.value == ZYDIS_REGISTER_RSP ||
+                                operands[2].reg.value == ZYDIS_REGISTER_ESP;
+
+    const int dst_index = dst.getIdx();
+    const int src_index = src_is_reg ? ZydisToXbyakRegisterOperand(operands[1]).getIdx() : -1;
+    const int control_index = ZydisToXbyakRegisterOperand(operands[2]).getIdx();
+
+    // CL is the only variable shift-count register on x86. Save it when it is
+    // not the destination, and use a separate scratch for the control value.
+    // If the guest destination is ECX/RCX, calculate into a temporary and move
+    // the finished result into the destination after the last CL use.
+    const std::array<Xbyak::Reg64, 15> candidates{
+        rax, rcx, rdx, rbx, rbp, rsi, rdi, r8, r9, r10, r11, r12, r13, r14, r15};
+    const auto aliases_memory_address = [&](const Xbyak::Reg64& reg) {
+        if (operands[1].type != ZYDIS_OPERAND_TYPE_MEMORY) {
+            return false;
+        }
+        const auto& memory = operands[1].mem;
+        if (memory.base != ZYDIS_REGISTER_NONE && memory.base != ZYDIS_REGISTER_RIP &&
+            memory.base != ZYDIS_REGISTER_EIP &&
+            ZydisToXbyakRegister(memory.base).getIdx() == reg.getIdx()) {
+            return true;
+        }
+        return memory.index != ZYDIS_REGISTER_NONE &&
+               ZydisToXbyakRegister(memory.index).getIdx() == reg.getIdx();
+    };
+    const auto is_available_scratch = [&](const Xbyak::Reg64& reg) {
+        const int index = reg.getIdx();
+        return index != rcx.getIdx() && index != dst_index && index != control_index &&
+               index != src_index && !aliases_memory_address(reg);
+    };
+
+    const auto control_scratch_it =
+        std::ranges::find_if(candidates, is_available_scratch);
+    ASSERT_MSG(control_scratch_it != candidates.end(),
+               "No scratch register available for BEXTR control");
+    const Xbyak::Reg64 control_scratch = *control_scratch_it;
+
+    Xbyak::Reg64 result = Xbyak::Reg64(dst.getIdx());
+    Xbyak::Reg64 result_scratch;
+    if (dst_is_rcx) {
+        const auto result_scratch_it = std::ranges::find_if(
+            candidates, [&](const Xbyak::Reg64& reg) {
+                return is_available_scratch(reg) && reg.getIdx() != control_scratch.getIdx();
+            });
+        ASSERT_MSG(result_scratch_it != candidates.end(),
+                   "No scratch register available for BEXTR result");
+        result_scratch = *result_scratch_it;
+        result = result_scratch;
+    }
+
+    // Keep both saved registers below the 128-byte red zone. Exactly two
+    // registers are pushed in either destination case, so stack-relative guest
+    // memory operands move by 128 + 2 * sizeof(u64) bytes.
+    constexpr int red_zone_size = 128;
+    constexpr int pushed_register_size = sizeof(u64);
+    constexpr int stack_adjustment = red_zone_size + 2 * pushed_register_size;
+    c.lea(rsp, ptr[rsp - red_zone_size]);
+    if (!dst_is_rcx) {
+        c.push(rcx);
+    }
+    c.push(control_scratch);
+    if (dst_is_rcx) {
+        c.push(result_scratch);
+    }
+
+    // Snapshot the control operand before touching CL or the destination.
+    if (control_is_rsp) {
+        c.lea(control_scratch, ptr[rsp + stack_adjustment]);
+    } else {
+        const auto control = ZydisToXbyakRegisterOperand(operands[2]);
+        c.mov(control_scratch.cvt32(), control.cvt32());
+    }
+
+    // Load the source before CL is changed. This also handles a source in RCX
+    // and memory operands whose address uses RCX or RSP.
+    if (src_is_reg) {
+        const auto src = ZydisToXbyakRegisterOperand(operands[1]);
+        if (operands[1].reg.value == ZYDIS_REGISTER_RSP ||
+            operands[1].reg.value == ZYDIS_REGISTER_ESP) {
+            if (is_64bit) {
+                c.lea(result, ptr[rsp + stack_adjustment]);
+            } else {
+                c.lea(result.cvt32(), ptr[rsp + stack_adjustment]);
+            }
+        } else if (is_64bit) {
+            c.mov(result, src);
+        } else {
+            c.mov(result.cvt32(), src.cvt32());
+        }
+    } else {
+        ZydisDecodedOperand source = operands[1];
+        if (source.mem.base == ZYDIS_REGISTER_RSP ||
+            source.mem.base == ZYDIS_REGISTER_ESP) {
+            source.mem.disp.value += stack_adjustment;
+            source.mem.disp.size = 32;
+        }
+        const auto src = ZydisToXbyakMemoryOperand(address, instruction, source);
+        if (is_64bit) {
+            c.mov(result, src);
+        } else {
+            c.mov(result.cvt32(), src);
+        }
+    }
+
+    Xbyak::Label no_bits, no_mask, finished;
+
+    // Extract START and reject out-of-range shifts before using CL (x86 shifts
+    // otherwise mask the count modulo 32 or 64).
+    c.mov(cl, control_scratch.cvt8());
+    c.cmp(cl, instruction.operand_width);
+    c.jae(no_bits);
+    if (is_64bit) {
+        c.shr(result, cl);
+    } else {
+        c.shr(result.cvt32(), cl);
+    }
+
+    // Extract LEN. A length >= operand width needs no mask because the initial
+    // right shift has already removed bits above the source operand.
+    c.shr(control_scratch.cvt32(), 8);
+    c.and_(control_scratch.cvt32(), 0xFF);
+    c.test(control_scratch.cvt32(), control_scratch.cvt32());
+    c.jz(no_bits);
+    c.cmp(control_scratch.cvt32(), instruction.operand_width);
+    c.jae(no_mask);
+
+    // LEN is now in [1, operand_width - 1], so (1 << LEN) - 1 is well-defined.
+    c.mov(cl, control_scratch.cvt8());
+    if (is_64bit) {
+        c.mov(control_scratch, 1);
+        c.shl(control_scratch, cl);
+        c.dec(control_scratch);
+        c.and_(result, control_scratch);
+    } else {
+        c.mov(control_scratch.cvt32(), 1);
+        c.shl(control_scratch.cvt32(), cl);
+        c.dec(control_scratch.cvt32());
+        c.and_(result.cvt32(), control_scratch.cvt32());
+    }
+    c.jmp(finished);
+
+    c.L(no_mask);
+    c.jmp(finished);
+
+    c.L(no_bits);
+    if (is_64bit) {
+        c.xor_(result, result);
+    } else {
+        c.xor_(result.cvt32(), result.cvt32());
+    }
+
+    c.L(finished);
+    // BEXTR defines ZF and clears CF/OF. TEST supplies exactly those defined
+    // flags; SF/PF/AF are architecturally undefined for BEXTR.
+    if (is_64bit) {
+        c.test(result, result);
+    } else {
+        c.test(result.cvt32(), result.cvt32());
+    }
+
+    if (dst_is_rcx) {
+        if (is_64bit) {
+            c.mov(dst, result);
+        } else {
+            c.mov(dst.cvt32(), result.cvt32());
+        }
+    }
+
+    if (dst_is_rcx) {
+        c.pop(result_scratch);
+        c.pop(control_scratch);
+    } else {
+        c.pop(control_scratch);
+        c.pop(rcx);
+    }
     c.lea(rsp, ptr[rsp + red_zone_size]);
 }
 
@@ -1169,6 +1386,7 @@ static const bool need_tcb_trampoline = false;
 static const std::unordered_map<ZydisMnemonic, std::vector<PatchInfo>> Patches = {
     // BMI1 compatibility for hosts such as Intel Ivy Bridge.
     {ZYDIS_MNEMONIC_ANDN, {{FilterNoBMI1Andn, GenerateANDN, true}}},
+    {ZYDIS_MNEMONIC_BEXTR, {{FilterNoBMI1Bextr, GenerateBEXTR, true}}},
     {ZYDIS_MNEMONIC_BLSI, {{FilterNoBMI1, GenerateBLSI, true}}},
 
     // SSE4a
