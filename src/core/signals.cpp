@@ -266,6 +266,54 @@ void SignalHandler(int sig, siginfo_t* info, void* raw_context) {
     Siginfo* info_p = info ? &guest_info : nullptr;
     Ucontext* context_p = raw_context ? &context : nullptr;
 
+    // Extra diagnostics for arithmetic exceptions (SIGFPE). Keep this before
+    // guest signal dispatch so an unhandled fault records the native si_code
+    // and the host instruction that triggered it.
+    if (sig == SIGFPE) {
+        const char* fpe_type = "unknown";
+        if (info != nullptr) {
+            switch (info->si_code) {
+            case FPE_INTDIV:
+                fpe_type = "FPE_INTDIV (integer divide by zero)";
+                break;
+            case FPE_INTOVF:
+                fpe_type = "FPE_INTOVF (integer overflow)";
+                break;
+            case FPE_FLTDIV:
+                fpe_type = "FPE_FLTDIV (floating-point divide by zero)";
+                break;
+            case FPE_FLTOVF:
+                fpe_type = "FPE_FLTOVF (floating-point overflow)";
+                break;
+            case FPE_FLTUND:
+                fpe_type = "FPE_FLTUND (floating-point underflow)";
+                break;
+            case FPE_FLTRES:
+                fpe_type = "FPE_FLTRES (inexact floating-point result)";
+                break;
+            case FPE_FLTINV:
+                fpe_type = "FPE_FLTINV (invalid floating-point operation)";
+                break;
+            case FPE_FLTSUB:
+                fpe_type = "FPE_FLTSUB (subscript out of range)";
+                break;
+            default:
+                break;
+            }
+        }
+
+        const auto instruction = code_address != nullptr
+                                     ? DisassembleInstruction(code_address)
+                                     : std::string("<no instruction address>");
+        LOG_CRITICAL(Debug,
+                     "SIGFPE diagnostic: type={} si_code={} si_addr={} RIP={} instruction=\"{}\"",
+                     fpe_type,
+                     info != nullptr ? info->si_code : 0,
+                     fmt::ptr(info != nullptr ? info->si_addr : nullptr),
+                     fmt::ptr(code_address),
+                     instruction);
+    }
+
     switch (sig) {
     case SIGSEGV:
     case SIGBUS: {
