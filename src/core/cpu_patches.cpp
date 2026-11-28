@@ -268,7 +268,7 @@ static bool FilterNoSSE4a(const ZydisDecodedOperand*) {
 }
 
 // BMI1 instructions are present in some PS4 guest modules, but Ivy Bridge does not
-// implement BMI1. Replace BLSI with ordinary x86-64 instructions on such hosts.
+// implement BMI1. Replace selected BMI1 operations with ordinary x86-64 instructions.
 static bool FilterNoBMI1(const ZydisDecodedOperand* operands) {
     Cpu cpu;
     if (cpu.has(Cpu::tBMI1)) {
@@ -285,6 +285,26 @@ static bool FilterNoBMI1(const ZydisDecodedOperand* operands) {
 
     return operands[1].type == ZYDIS_OPERAND_TYPE_REGISTER ||
            operands[1].type == ZYDIS_OPERAND_TYPE_MEMORY;
+}
+
+static bool FilterNoBMI1Andn(const ZydisDecodedOperand* operands) {
+    Cpu cpu;
+    if (cpu.has(Cpu::tBMI1)) {
+        return false;
+    }
+
+    // ANDN has a register destination and a register first source. Avoid RSP
+    // as a destination because its value is temporarily used to protect the
+    // host red zone while the replacement is running.
+    if (operands[0].type != ZYDIS_OPERAND_TYPE_REGISTER ||
+        operands[0].reg.value == ZYDIS_REGISTER_RSP ||
+        operands[0].reg.value == ZYDIS_REGISTER_ESP ||
+        operands[1].type != ZYDIS_OPERAND_TYPE_REGISTER) {
+        return false;
+    }
+
+    return operands[2].type == ZYDIS_OPERAND_TYPE_REGISTER ||
+           operands[2].type == ZYDIS_OPERAND_TYPE_MEMORY;
 }
 
 static void GenerateBLSI(void* address, const ZydisDecodedInstruction& instruction,
@@ -327,7 +347,8 @@ static void GenerateBLSI(void* address, const ZydisDecodedInstruction& instructi
         }
     } else {
         ZydisDecodedOperand source = operands[1];
-        if (source.mem.base == ZYDIS_REGISTER_RSP) {
+        if (source.mem.base == ZYDIS_REGISTER_RSP ||
+            source.mem.base == ZYDIS_REGISTER_ESP) {
             source.mem.disp.value += stack_adjustment;
             source.mem.disp.size = 32;
         }
@@ -359,6 +380,112 @@ static void GenerateBLSI(void* address, const ZydisDecodedInstruction& instructi
     c.jz(result_is_zero);
     c.stc();
     c.L(result_is_zero);
+    c.pop(scratch);
+    c.lea(rsp, ptr[rsp + red_zone_size]);
+}
+
+// ANDN computes (~src1) & src2. Ivy Bridge does not implement BMI1, so
+// synthesize it from NOT and AND when running on a host without BMI1.
+static void GenerateANDN(void* address, const ZydisDecodedInstruction& instruction,
+                         const ZydisDecodedOperand* operands, Xbyak::CodeGenerator& c) {
+    ASSERT_MSG(instruction.operand_width == 32 || instruction.operand_width == 64,
+               "ANDN operand width must be 32 or 64 bits");
+
+    const auto dst = ZydisToXbyakRegisterOperand(operands[0]);
+    const auto src1 = ZydisToXbyakRegisterOperand(operands[1]);
+    const bool is_64bit = instruction.operand_width == 64;
+    const bool src2_is_reg = operands[2].type == ZYDIS_OPERAND_TYPE_REGISTER;
+    const bool src1_is_rsp = operands[1].reg.value == ZYDIS_REGISTER_RSP ||
+                             operands[1].reg.value == ZYDIS_REGISTER_ESP;
+    const int dst_index = dst.getIdx();
+    const int src1_index = src1.getIdx();
+    const int src2_index = src2_is_reg ? ZydisToXbyakRegisterOperand(operands[2]).getIdx() : -1;
+
+    // Use a temporary that aliases neither data operand nor any register used
+    // to form a memory source address. The temporary is saved on the stack.
+    const std::array<Xbyak::Reg64, 15> candidates{
+        rax, rcx, rdx, rbx, rbp, rsi, rdi, r8, r9, r10, r11, r12, r13, r14, r15};
+    const auto scratch_it = std::ranges::find_if(candidates, [&](const Xbyak::Reg64& reg) {
+        const int index = reg.getIdx();
+        if (index == dst_index || index == src1_index || index == src2_index) {
+            return false;
+        }
+        if (operands[2].type == ZYDIS_OPERAND_TYPE_MEMORY) {
+            const auto& memory = operands[2].mem;
+            if (memory.base != ZYDIS_REGISTER_NONE && memory.base != ZYDIS_REGISTER_RIP &&
+                memory.base != ZYDIS_REGISTER_EIP &&
+                ZydisToXbyakRegister(memory.base).getIdx() == index) {
+                return false;
+            }
+            if (memory.index != ZYDIS_REGISTER_NONE &&
+                ZydisToXbyakRegister(memory.index).getIdx() == index) {
+                return false;
+            }
+        }
+        return true;
+    });
+    ASSERT_MSG(scratch_it != candidates.end(), "No scratch register available for ANDN");
+    const Xbyak::Reg64 scratch = *scratch_it;
+
+    // Keep temporary stack use below the 128-byte host/guest red zone.
+    constexpr int red_zone_size = 128;
+    constexpr int pushed_register_size = sizeof(u64);
+    constexpr int stack_adjustment = red_zone_size + pushed_register_size;
+    c.lea(rsp, ptr[rsp - red_zone_size]);
+    c.push(scratch);
+
+    // Preserve src1 before writing the destination (which may alias src1).
+    if (src1_is_rsp) {
+        // Reconstruct the guest's original RSP/ESP after reserving the red zone.
+        c.lea(scratch, ptr[rsp + stack_adjustment]);
+    } else if (is_64bit) {
+        c.mov(scratch, src1);
+    } else {
+        c.mov(scratch.cvt32(), src1.cvt32());
+    }
+    if (is_64bit) {
+        c.not_(scratch);
+    } else {
+        c.not_(scratch.cvt32());
+    }
+
+    // Load src2 after src1 is safe. Account for the temporary stack movement
+    // when src2 is addressed relative to RSP.
+    if (src2_is_reg) {
+        const auto src2 = ZydisToXbyakRegisterOperand(operands[2]);
+        if (operands[2].reg.value == ZYDIS_REGISTER_RSP ||
+            operands[2].reg.value == ZYDIS_REGISTER_ESP) {
+            if (is_64bit) {
+                c.lea(dst, ptr[rsp + stack_adjustment]);
+            } else {
+                c.lea(dst.cvt32(), ptr[rsp + stack_adjustment]);
+            }
+        } else if (is_64bit) {
+            c.mov(dst, src2);
+        } else {
+            c.mov(dst.cvt32(), src2.cvt32());
+        }
+    } else {
+        ZydisDecodedOperand source = operands[2];
+        if (source.mem.base == ZYDIS_REGISTER_RSP) {
+            source.mem.disp.value += stack_adjustment;
+            source.mem.disp.size = 32;
+        }
+        const auto src2 = ZydisToXbyakMemoryOperand(address, instruction, source);
+        if (is_64bit) {
+            c.mov(dst, src2);
+        } else {
+            c.mov(dst.cvt32(), src2);
+        }
+    }
+
+    // AND sets the defined ANDN status flags (SF/ZF and clears CF/OF).
+    if (is_64bit) {
+        c.and_(dst, scratch);
+    } else {
+        c.and_(dst.cvt32(), scratch.cvt32());
+    }
+
     c.pop(scratch);
     c.lea(rsp, ptr[rsp + red_zone_size]);
 }
@@ -1041,6 +1168,7 @@ static const bool need_tcb_trampoline = false;
 
 static const std::unordered_map<ZydisMnemonic, std::vector<PatchInfo>> Patches = {
     // BMI1 compatibility for hosts such as Intel Ivy Bridge.
+    {ZYDIS_MNEMONIC_ANDN, {{FilterNoBMI1Andn, GenerateANDN, true}}},
     {ZYDIS_MNEMONIC_BLSI, {{FilterNoBMI1, GenerateBLSI, true}}},
 
     // SSE4a
