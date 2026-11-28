@@ -92,6 +92,12 @@ jobs:
       - name: Build shadPS4
         run: cmake --build build --parallel 2
 
+      # Qt/QStandardPaths resolves the app data directory to
+      # $HOME/.local/share/shadPS4. The runner may not have the parent
+      # directory, while the application creates only the final component.
+      - name: Prepare Linux runner application-data parent
+        run: mkdir -p "$HOME/.local/share"
+
       - name: Smoke-test Linux executable on runner
         run: ./build/shadps4 --help
 
