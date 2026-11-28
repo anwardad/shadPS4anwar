@@ -800,6 +800,167 @@ static void GenerateANDN(void* address, const ZydisDecodedInstruction& instructi
     c.lea(rsp, ptr[rsp + red_zone_size]);
 }
 
+// MOVBE is a separate CPUID feature from BMI1. Ivy Bridge Core processors do
+// not expose it, so emulate MOVBE with MOV plus BSWAP (or a 16-bit rotate).
+static bool FilterNoMOVBE(const ZydisDecodedOperand* operands) {
+    Cpu cpu;
+    if (cpu.has(Cpu::tMOVBE)) {
+        return false;
+    }
+
+    const auto is_gpr = [](ZydisRegister reg) {
+        return (reg >= ZYDIS_REGISTER_AX && reg <= ZYDIS_REGISTER_R15W) ||
+               (reg >= ZYDIS_REGISTER_EAX && reg <= ZYDIS_REGISTER_R15D) ||
+               (reg >= ZYDIS_REGISTER_RAX && reg <= ZYDIS_REGISTER_R15);
+    };
+    const bool load = operands[0].type == ZYDIS_OPERAND_TYPE_REGISTER &&
+                      operands[1].type == ZYDIS_OPERAND_TYPE_MEMORY;
+    const bool store = operands[0].type == ZYDIS_OPERAND_TYPE_MEMORY &&
+                       operands[1].type == ZYDIS_OPERAND_TYPE_REGISTER;
+    if (!load && !store) {
+        return false;
+    }
+
+    const auto& reg_operand = load ? operands[0] : operands[1];
+    if (!is_gpr(reg_operand.reg.value) ||
+        (load && (reg_operand.reg.value == ZYDIS_REGISTER_SP ||
+                  reg_operand.reg.value == ZYDIS_REGISTER_ESP ||
+                  reg_operand.reg.value == ZYDIS_REGISTER_RSP))) {
+        // A load into SP/ESP/RSP cannot be safely committed until after the
+        // temporary host stack frame has been removed. Store sources are safe
+        // because GenerateMOVBE snapshots the original stack pointer first.
+        return false;
+    }
+    return reg_operand.size == 16 || reg_operand.size == 32 || reg_operand.size == 64;
+}
+
+static void GenerateMOVBE(void* address, const ZydisDecodedInstruction& instruction,
+                          const ZydisDecodedOperand* operands, Xbyak::CodeGenerator& c) {
+    ASSERT_MSG(instruction.operand_width == 16 || instruction.operand_width == 32 ||
+                   instruction.operand_width == 64,
+               "MOVBE operand width must be 16, 32, or 64 bits");
+
+    const bool load = operands[0].type == ZYDIS_OPERAND_TYPE_REGISTER;
+    const auto& reg_operand = load ? operands[0] : operands[1];
+    const auto& memory_operand = load ? operands[1] : operands[0];
+    const bool is_64bit = instruction.operand_width == 64;
+    const bool is_16bit = instruction.operand_width == 16;
+    const bool reg_is_rsp = reg_operand.reg.value == ZYDIS_REGISTER_RSP ||
+                            reg_operand.reg.value == ZYDIS_REGISTER_ESP ||
+                            reg_operand.reg.value == ZYDIS_REGISTER_SP;
+
+    // Choose a scratch register that aliases neither the explicit register nor
+    // either register used to calculate the memory effective address.
+    const auto register_index = [](ZydisRegister reg) {
+        if (reg >= ZYDIS_REGISTER_AX && reg <= ZYDIS_REGISTER_R15W) {
+            return static_cast<int>(reg - ZYDIS_REGISTER_AX);
+        }
+        if (reg >= ZYDIS_REGISTER_EAX && reg <= ZYDIS_REGISTER_R15D) {
+            return static_cast<int>(reg - ZYDIS_REGISTER_EAX);
+        }
+        return static_cast<int>(reg - ZYDIS_REGISTER_RAX);
+    };
+    const int reg_index = register_index(reg_operand.reg.value);
+    const std::array<Xbyak::Reg64, 15> candidates{
+        rax, rcx, rdx, rbx, rbp, rsi, rdi, r8, r9, r10, r11, r12, r13, r14, r15};
+    const auto scratch_it = std::ranges::find_if(candidates, [&](const Xbyak::Reg64& reg) {
+        const int index = reg.getIdx();
+        if (index == reg_index) {
+            return false;
+        }
+        const auto& memory = memory_operand.mem;
+        if (memory.base != ZYDIS_REGISTER_NONE && memory.base != ZYDIS_REGISTER_RIP &&
+            memory.base != ZYDIS_REGISTER_EIP &&
+            ZydisToXbyakRegister(memory.base).getIdx() == index) {
+            return false;
+        }
+        return memory.index == ZYDIS_REGISTER_NONE ||
+               ZydisToXbyakRegister(memory.index).getIdx() != index;
+    });
+    ASSERT_MSG(scratch_it != candidates.end(), "No scratch register available for MOVBE");
+    const Xbyak::Reg64 scratch = *scratch_it;
+
+    const auto as_register = [](const ZydisDecodedOperand& operand) -> Xbyak::Reg {
+        const auto reg = operand.reg.value;
+        if (reg >= ZYDIS_REGISTER_AX && reg <= ZYDIS_REGISTER_R15W) {
+            return Xbyak::Reg16(reg - ZYDIS_REGISTER_AX + Xbyak::Operand::AX);
+        }
+        return ZydisToXbyakRegister(reg);
+    };
+
+    // Protect the host red zone and preserve both the scratch register and
+    // guest flags. MOVBE itself leaves flags unchanged; the 16-bit ROR below
+    // changes flags, so the save/restore is needed for that form as well.
+    constexpr int red_zone_size = 128;
+    constexpr int pushed_flags_size = sizeof(u64);
+    constexpr int pushed_register_size = sizeof(u64);
+    constexpr int stack_adjustment = red_zone_size + pushed_flags_size + pushed_register_size;
+    c.lea(rsp, ptr[rsp - red_zone_size]);
+    c.pushfq();
+    c.push(scratch);
+
+    if (load) {
+        ZydisDecodedOperand source = memory_operand;
+        if (source.mem.base == ZYDIS_REGISTER_RSP || source.mem.base == ZYDIS_REGISTER_ESP) {
+            source.mem.disp.value += stack_adjustment;
+            source.mem.disp.size = 32;
+        }
+        const auto source_mem = ZydisToXbyakMemoryOperand(address, instruction, source);
+        if (is_16bit) {
+            c.mov(scratch.cvt16(), source_mem);
+            c.ror(scratch.cvt16(), 8);
+            c.mov(as_register(reg_operand), scratch.cvt16());
+        } else if (is_64bit) {
+            c.mov(scratch, source_mem);
+            c.bswap(scratch);
+            c.mov(as_register(reg_operand), scratch);
+        } else {
+            c.mov(scratch.cvt32(), source_mem);
+            c.bswap(scratch.cvt32());
+            c.mov(as_register(reg_operand), scratch.cvt32());
+        }
+    } else {
+        // Snapshot the source before the memory write. This also handles the
+        // case where the source register participates in its own address.
+        if (reg_is_rsp) {
+            c.lea(scratch, ptr[rsp + stack_adjustment]);
+        } else if (is_16bit) {
+            c.mov(scratch.cvt16(), as_register(reg_operand));
+        } else if (is_64bit) {
+            c.mov(scratch, as_register(reg_operand));
+        } else {
+            c.mov(scratch.cvt32(), as_register(reg_operand));
+        }
+
+        if (is_16bit) {
+            c.ror(scratch.cvt16(), 8);
+        } else if (is_64bit) {
+            c.bswap(scratch);
+        } else {
+            c.bswap(scratch.cvt32());
+        }
+
+        ZydisDecodedOperand destination = memory_operand;
+        if (destination.mem.base == ZYDIS_REGISTER_RSP ||
+            destination.mem.base == ZYDIS_REGISTER_ESP) {
+            destination.mem.disp.value += stack_adjustment;
+            destination.mem.disp.size = 32;
+        }
+        const auto destination_mem = ZydisToXbyakMemoryOperand(address, instruction, destination);
+        if (is_16bit) {
+            c.mov(destination_mem, scratch.cvt16());
+        } else if (is_64bit) {
+            c.mov(destination_mem, scratch);
+        } else {
+            c.mov(destination_mem, scratch.cvt32());
+        }
+    }
+
+    c.pop(scratch);
+    c.popfq();
+    c.lea(rsp, ptr[rsp + red_zone_size]);
+}
+
 static bool FilterIntelCPU(const ZydisDecodedOperand*) {
     Cpu cpu;
 
@@ -1478,6 +1639,8 @@ static const bool need_tcb_trampoline = false;
 
 static const std::unordered_map<ZydisMnemonic, std::vector<PatchInfo>> Patches = {
     // BMI1 compatibility for hosts such as Intel Ivy Bridge.
+    // MOVBE is independent of BMI1 and has its own CPUID feature bit.
+    {ZYDIS_MNEMONIC_MOVBE, {{FilterNoMOVBE, GenerateMOVBE, true}}},
     {ZYDIS_MNEMONIC_ANDN, {{FilterNoBMI1Andn, GenerateANDN, true}}},
     {ZYDIS_MNEMONIC_BEXTR, {{FilterNoBMI1Bextr, GenerateBEXTR, true}}},
     {ZYDIS_MNEMONIC_BLSI, {{FilterNoBMI1, GenerateBLSI, true}}},
