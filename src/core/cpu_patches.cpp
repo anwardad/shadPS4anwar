@@ -268,14 +268,14 @@ static bool FilterNoSSE4a(const ZydisDecodedOperand*) {
 }
 
 // BMI1 instructions are present in some PS4 guest modules, but Ivy Bridge does not
-// implement BMI1. Replace selected BMI1 operations with ordinary x86-64 instructions.
+// implement BMI1. Replace BMI1 operations with ordinary x86-64 instructions.
 static bool FilterNoBMI1(const ZydisDecodedOperand* operands) {
     Cpu cpu;
     if (cpu.has(Cpu::tBMI1)) {
         return false;
     }
 
-    // BLSI/BLSR write a general-purpose register. RSP/ESP destinations need
+    // BLSI/BLSR/BLSMSK write a general-purpose register. RSP/ESP destinations need
     // dedicated stack-pointer-preserving implementations and are not handled here.
     if (operands[0].type != ZYDIS_OPERAND_TYPE_REGISTER ||
         operands[0].reg.value == ZYDIS_REGISTER_RSP ||
@@ -285,6 +285,84 @@ static bool FilterNoBMI1(const ZydisDecodedOperand* operands) {
 
     return operands[1].type == ZYDIS_OPERAND_TYPE_REGISTER ||
            operands[1].type == ZYDIS_OPERAND_TYPE_MEMORY;
+}
+
+static int ZydisGprRegisterIndex(ZydisRegister reg) {
+    if (reg >= ZYDIS_REGISTER_AX && reg <= ZYDIS_REGISTER_R15W) {
+        return static_cast<int>(reg - ZYDIS_REGISTER_AX);
+    }
+    if (reg >= ZYDIS_REGISTER_EAX && reg <= ZYDIS_REGISTER_R15D) {
+        return static_cast<int>(reg - ZYDIS_REGISTER_EAX);
+    }
+    if (reg >= ZYDIS_REGISTER_RAX && reg <= ZYDIS_REGISTER_R15) {
+        return static_cast<int>(reg - ZYDIS_REGISTER_RAX);
+    }
+    return -1;
+}
+
+static bool IsStackPointerRegister(ZydisRegister reg) {
+    return reg == ZYDIS_REGISTER_SP || reg == ZYDIS_REGISTER_ESP ||
+           reg == ZYDIS_REGISTER_RSP;
+}
+
+static Xbyak::Reg ZydisToXbyakGprOperand(const ZydisDecodedOperand& operand) {
+    if (operand.reg.value >= ZYDIS_REGISTER_AX &&
+        operand.reg.value <= ZYDIS_REGISTER_R15W) {
+        return Xbyak::Reg16(operand.reg.value - ZYDIS_REGISTER_AX + Xbyak::Operand::AX);
+    }
+    return ZydisToXbyakRegisterOperand(operand);
+}
+
+static Xbyak::Reg64 SelectBmiScratch(const ZydisDecodedOperand& destination,
+                                     const ZydisDecodedOperand& source) {
+    const int destination_index = ZydisGprRegisterIndex(destination.reg.value);
+    const int source_index = source.type == ZYDIS_OPERAND_TYPE_REGISTER
+                                 ? ZydisGprRegisterIndex(source.reg.value)
+                                 : -1;
+    const int base_index = source.type == ZYDIS_OPERAND_TYPE_MEMORY &&
+                                   source.mem.base != ZYDIS_REGISTER_NONE &&
+                                   source.mem.base != ZYDIS_REGISTER_RIP &&
+                                   source.mem.base != ZYDIS_REGISTER_EIP
+                               ? ZydisGprRegisterIndex(source.mem.base)
+                               : -1;
+    const int index_index = source.type == ZYDIS_OPERAND_TYPE_MEMORY &&
+                                    source.mem.index != ZYDIS_REGISTER_NONE
+                                ? ZydisGprRegisterIndex(source.mem.index)
+                                : -1;
+    const std::array<Xbyak::Reg64, 15> candidates{
+        rax, rcx, rdx, rbx, rbp, rsi, rdi, r8, r9, r10, r11, r12, r13, r14, r15};
+    const auto scratch_it = std::ranges::find_if(candidates, [&](const Xbyak::Reg64& reg) {
+        const int index = reg.getIdx();
+        return index != destination_index && index != source_index && index != base_index &&
+               index != index_index;
+    });
+    ASSERT_MSG(scratch_it != candidates.end(), "No scratch register available for BMI instruction");
+    return *scratch_it;
+}
+
+static bool FilterNoBMI1Tzcnt(const ZydisDecodedOperand* operands) {
+    Cpu cpu;
+    if (cpu.has(Cpu::tBMI1)) {
+        return false;
+    }
+
+    const auto& dst = operands[0];
+    const auto& src = operands[1];
+    const auto is_gpr = [](ZydisRegister reg) {
+        return (reg >= ZYDIS_REGISTER_AX && reg <= ZYDIS_REGISTER_R15W) ||
+               (reg >= ZYDIS_REGISTER_EAX && reg <= ZYDIS_REGISTER_R15D) ||
+               (reg >= ZYDIS_REGISTER_RAX && reg <= ZYDIS_REGISTER_R15);
+    };
+    if (dst.type != ZYDIS_OPERAND_TYPE_REGISTER || !is_gpr(dst.reg.value) ||
+        IsStackPointerRegister(dst.reg.value) ||
+        (dst.size != 16 && dst.size != 32 && dst.size != 64) || src.size != dst.size) {
+        return false;
+    }
+
+    if (src.type == ZYDIS_OPERAND_TYPE_REGISTER) {
+        return is_gpr(src.reg.value);
+    }
+    return src.type == ZYDIS_OPERAND_TYPE_MEMORY;
 }
 
 static bool FilterNoBMI1Andn(const ZydisDecodedOperand* operands) {
@@ -341,16 +419,7 @@ static void GenerateBLSI(void* address, const ZydisDecodedInstruction& instructi
     const auto dst = ZydisToXbyakRegisterOperand(operands[0]);
     const bool is_64bit = instruction.operand_width == 64;
     const bool is_src_reg = operands[1].type == ZYDIS_OPERAND_TYPE_REGISTER;
-    const int src_index =
-        is_src_reg ? ZydisToXbyakRegisterOperand(operands[1]).getIdx() : -1;
-
-    // Pick a temporary that aliases neither the destination nor a register source.
-    const std::array<Xbyak::Reg64, 3> candidates{rax, rcx, rdx};
-    const auto scratch_it = std::ranges::find_if(candidates, [&](const Xbyak::Reg64& reg) {
-        return reg.getIdx() != dst.getIdx() && (!is_src_reg || reg.getIdx() != src_index);
-    });
-    ASSERT_MSG(scratch_it != candidates.end(), "No scratch register available for BLSI");
-    const Xbyak::Reg64 scratch = *scratch_it;
+    const Xbyak::Reg64 scratch = SelectBmiScratch(operands[0], operands[1]);
 
     // Move below the 128-byte host/guest red zone before using the stack as temporary storage.
     // The extra push then places the saved register below that protected area.
@@ -410,6 +479,154 @@ static void GenerateBLSI(void* address, const ZydisDecodedInstruction& instructi
     c.lea(rsp, ptr[rsp + red_zone_size]);
 }
 
+static void GenerateBLSMSK(void* address, const ZydisDecodedInstruction& instruction,
+                           const ZydisDecodedOperand* operands, Xbyak::CodeGenerator& c) {
+    ASSERT_MSG(instruction.operand_width == 32 || instruction.operand_width == 64,
+               "BLSMSK operand width must be 32 or 64 bits");
+
+    const auto dst = ZydisToXbyakRegisterOperand(operands[0]);
+    const bool is_64bit = instruction.operand_width == 64;
+    const bool is_src_reg = operands[1].type == ZYDIS_OPERAND_TYPE_REGISTER;
+    const Xbyak::Reg64 scratch = SelectBmiScratch(operands[0], operands[1]);
+
+    constexpr int red_zone_size = 128;
+    constexpr int stack_adjustment = red_zone_size + static_cast<int>(sizeof(u64));
+    c.lea(rsp, ptr[rsp - red_zone_size]);
+    c.push(scratch);
+
+    if (is_src_reg) {
+        const auto src = ZydisToXbyakRegisterOperand(operands[1]);
+        if (IsStackPointerRegister(operands[1].reg.value)) {
+            c.lea(scratch, ptr[rsp + stack_adjustment]);
+        } else if (is_64bit) {
+            c.mov(scratch, src);
+        } else {
+            c.mov(scratch.cvt32(), src.cvt32());
+        }
+    } else {
+        ZydisDecodedOperand source = operands[1];
+        if (source.mem.base == ZYDIS_REGISTER_RSP ||
+            source.mem.base == ZYDIS_REGISTER_ESP) {
+            source.mem.disp.value += stack_adjustment;
+            source.mem.disp.size = 32;
+        }
+        const auto src = ZydisToXbyakMemoryOperand(address, instruction, source);
+        if (is_64bit) {
+            c.mov(scratch, src);
+        } else {
+            c.mov(scratch.cvt32(), src);
+        }
+    }
+
+    Xbyak::Label source_is_zero;
+    Xbyak::Label done;
+    if (is_64bit) {
+        c.test(scratch, scratch);
+    } else {
+        c.test(scratch.cvt32(), scratch.cvt32());
+    }
+    c.jz(source_is_zero);
+
+    if (is_64bit) {
+        c.mov(dst, scratch);
+        c.lea(scratch, ptr[scratch - 1]);
+        c.xor_(dst, scratch);
+    } else {
+        c.mov(dst.cvt32(), scratch.cvt32());
+        c.lea(scratch, ptr[scratch - 1]);
+        c.xor_(dst.cvt32(), scratch.cvt32());
+    }
+    c.jmp(done);
+
+    c.L(source_is_zero);
+    if (is_64bit) {
+        c.mov(dst, scratch);
+        c.lea(scratch, ptr[scratch - 1]);
+        c.xor_(dst, scratch);
+    } else {
+        c.mov(dst.cvt32(), scratch.cvt32());
+        c.lea(scratch, ptr[scratch - 1]);
+        c.xor_(dst.cvt32(), scratch.cvt32());
+    }
+    c.stc();
+
+    c.L(done);
+    c.pop(scratch);
+    c.lea(rsp, ptr[rsp + red_zone_size]);
+}
+
+static void GenerateTZCNT(void* address, const ZydisDecodedInstruction& instruction,
+                          const ZydisDecodedOperand* operands, Xbyak::CodeGenerator& c) {
+    ASSERT_MSG(instruction.operand_width == 16 || instruction.operand_width == 32 ||
+                   instruction.operand_width == 64,
+               "TZCNT operand width must be 16, 32, or 64 bits");
+
+    const auto dst = ZydisToXbyakGprOperand(operands[0]);
+    const bool is_16bit = instruction.operand_width == 16;
+    const bool is_32bit = instruction.operand_width == 32;
+    const bool is_src_reg = operands[1].type == ZYDIS_OPERAND_TYPE_REGISTER;
+    const Xbyak::Reg64 scratch = SelectBmiScratch(operands[0], operands[1]);
+
+    constexpr int red_zone_size = 128;
+    constexpr int stack_adjustment = red_zone_size + static_cast<int>(sizeof(u64));
+    c.lea(rsp, ptr[rsp - red_zone_size]);
+    c.push(scratch);
+
+    if (is_src_reg) {
+        const auto src = ZydisToXbyakGprOperand(operands[1]);
+        if (IsStackPointerRegister(operands[1].reg.value)) {
+            c.lea(scratch, ptr[rsp + stack_adjustment]);
+        } else if (is_16bit) {
+            c.mov(scratch.cvt16(), src);
+        } else if (is_32bit) {
+            c.mov(scratch.cvt32(), src);
+        } else {
+            c.mov(scratch, src);
+        }
+    } else {
+        ZydisDecodedOperand source = operands[1];
+        if (source.mem.base == ZYDIS_REGISTER_RSP ||
+            source.mem.base == ZYDIS_REGISTER_ESP) {
+            source.mem.disp.value += stack_adjustment;
+            source.mem.disp.size = 32;
+        }
+        const auto src = ZydisToXbyakMemoryOperand(address, instruction, source);
+        if (is_16bit) {
+            c.mov(scratch.cvt16(), src);
+        } else if (is_32bit) {
+            c.mov(scratch.cvt32(), src);
+        } else {
+            c.mov(scratch, src);
+        }
+    }
+
+    if (is_16bit) {
+        c.mov(dst, 16);
+        c.bsf(dst, scratch.cvt16());
+    } else if (is_32bit) {
+        c.mov(dst, 32);
+        c.bsf(dst, scratch.cvt32());
+    } else {
+        c.mov(dst, 64);
+        c.bsf(dst, scratch);
+    }
+
+    Xbyak::Label source_is_zero;
+    Xbyak::Label done;
+    c.cmp(dst, instruction.operand_width);
+    c.je(source_is_zero);
+    c.cmp(dst, 0);
+    c.clc();
+    c.jmp(done);
+    c.L(source_is_zero);
+    c.cmp(dst, 0);
+    c.stc();
+
+    c.L(done);
+    c.pop(scratch);
+    c.lea(rsp, ptr[rsp + red_zone_size]);
+}
+
 // BLSR clears the least-significant set bit: DEST = SRC & (SRC - 1).
 // It is implemented here for hosts such as Intel Ivy Bridge that lack BMI1.
 static void GenerateBLSR(void* address, const ZydisDecodedInstruction& instruction,
@@ -420,16 +637,7 @@ static void GenerateBLSR(void* address, const ZydisDecodedInstruction& instructi
     const auto dst = ZydisToXbyakRegisterOperand(operands[0]);
     const bool is_64bit = instruction.operand_width == 64;
     const bool is_src_reg = operands[1].type == ZYDIS_OPERAND_TYPE_REGISTER;
-    const int src_index =
-        is_src_reg ? ZydisToXbyakRegisterOperand(operands[1]).getIdx() : -1;
-
-    // Pick a temporary that aliases neither the destination nor a register source.
-    const std::array<Xbyak::Reg64, 3> candidates{rax, rcx, rdx};
-    const auto scratch_it = std::ranges::find_if(candidates, [&](const Xbyak::Reg64& reg) {
-        return reg.getIdx() != dst.getIdx() && (!is_src_reg || reg.getIdx() != src_index);
-    });
-    ASSERT_MSG(scratch_it != candidates.end(), "No scratch register available for BLSR");
-    const Xbyak::Reg64 scratch = *scratch_it;
+    const Xbyak::Reg64 scratch = SelectBmiScratch(operands[0], operands[1]);
 
     // Move below the 128-byte host/guest red zone before using the stack as temporary storage.
     // The extra push then places the saved register below that protected area.
@@ -1645,6 +1853,8 @@ static const std::unordered_map<ZydisMnemonic, std::vector<PatchInfo>> Patches =
     {ZYDIS_MNEMONIC_BEXTR, {{FilterNoBMI1Bextr, GenerateBEXTR, true}}},
     {ZYDIS_MNEMONIC_BLSI, {{FilterNoBMI1, GenerateBLSI, true}}},
     {ZYDIS_MNEMONIC_BLSR, {{FilterNoBMI1, GenerateBLSR, true}}},
+    {ZYDIS_MNEMONIC_BLSMSK, {{FilterNoBMI1, GenerateBLSMSK, true}}},
+    {ZYDIS_MNEMONIC_TZCNT, {{FilterNoBMI1Tzcnt, GenerateTZCNT, true}}},
 
     // SSE4a
     {ZYDIS_MNEMONIC_EXTRQ, {{FilterNoSSE4a, GenerateEXTRQ, true}}},
