@@ -268,15 +268,15 @@ static bool FilterNoSSE4a(const ZydisDecodedOperand*) {
 }
 
 // BMI1 instructions are present in some PS4 guest modules, but Ivy Bridge does not
-// implement BMI1. Replace BMI1 operations with ordinary x86-64 instructions.
+// implement BMI1. Replace supported BMI1 operations with ordinary x86-64 instructions.
 static bool FilterNoBMI1(const ZydisDecodedOperand* operands) {
     Cpu cpu;
     if (cpu.has(Cpu::tBMI1)) {
         return false;
     }
 
-    // BLSI/BLSR/BLSMSK write a general-purpose register. RSP/ESP destinations need
-    // dedicated stack-pointer-preserving implementations and are not handled here.
+    // BLSI/BLSR/BLSMSK write a general-purpose register. RSP/ESP destinations
+    // need dedicated stack-pointer-preserving implementations and are not handled here.
     if (operands[0].type != ZYDIS_OPERAND_TYPE_REGISTER ||
         operands[0].reg.value == ZYDIS_REGISTER_RSP ||
         operands[0].reg.value == ZYDIS_REGISTER_ESP) {
@@ -313,6 +313,9 @@ static Xbyak::Reg ZydisToXbyakGprOperand(const ZydisDecodedOperand& operand) {
     return ZydisToXbyakRegisterOperand(operand);
 }
 
+// Scratch must not alias the destination, a register source, or either part of
+// a memory source address. Otherwise saving the scratch register can change
+// the guest's effective address before the emulated instruction reads it.
 static Xbyak::Reg64 SelectBmiScratch(const ZydisDecodedOperand& destination,
                                      const ZydisDecodedOperand& source) {
     const int destination_index = ZydisGprRegisterIndex(destination.reg.value);
@@ -479,6 +482,8 @@ static void GenerateBLSI(void* address, const ZydisDecodedInstruction& instructi
     c.lea(rsp, ptr[rsp + red_zone_size]);
 }
 
+// BLSMSK sets every bit from bit zero through the least-significant set bit.
+// For SRC == 0 it produces all ones and sets CF.
 static void GenerateBLSMSK(void* address, const ZydisDecodedInstruction& instruction,
                            const ZydisDecodedOperand* operands, Xbyak::CodeGenerator& c) {
     ASSERT_MSG(instruction.operand_width == 32 || instruction.operand_width == 64,
@@ -494,6 +499,7 @@ static void GenerateBLSMSK(void* address, const ZydisDecodedInstruction& instruc
     c.lea(rsp, ptr[rsp - red_zone_size]);
     c.push(scratch);
 
+    // Snapshot the source before writing the destination; this handles DEST == SRC.
     if (is_src_reg) {
         const auto src = ZydisToXbyakRegisterOperand(operands[1]);
         if (IsStackPointerRegister(operands[1].reg.value)) {
@@ -518,6 +524,8 @@ static void GenerateBLSMSK(void* address, const ZydisDecodedInstruction& instruc
         }
     }
 
+    // SRC ^ (SRC - 1). XOR supplies SF/ZF and clears CF/OF; set CF only
+    // for the zero-source case. LEA does not disturb the flags.
     Xbyak::Label source_is_zero;
     Xbyak::Label done;
     if (is_64bit) {
@@ -555,6 +563,8 @@ static void GenerateBLSMSK(void* address, const ZydisDecodedInstruction& instruc
     c.lea(rsp, ptr[rsp + red_zone_size]);
 }
 
+// TZCNT counts trailing zero bits. BSF supplies the count for nonzero inputs;
+// a separate zero check provides the defined width result for SRC == 0.
 static void GenerateTZCNT(void* address, const ZydisDecodedInstruction& instruction,
                           const ZydisDecodedOperand* operands, Xbyak::CodeGenerator& c) {
     ASSERT_MSG(instruction.operand_width == 16 || instruction.operand_width == 32 ||
@@ -572,6 +582,7 @@ static void GenerateTZCNT(void* address, const ZydisDecodedInstruction& instruct
     c.lea(rsp, ptr[rsp - red_zone_size]);
     c.push(scratch);
 
+    // Preserve the input before writing the destination (which may alias it).
     if (is_src_reg) {
         const auto src = ZydisToXbyakGprOperand(operands[1]);
         if (IsStackPointerRegister(operands[1].reg.value)) {
@@ -600,25 +611,32 @@ static void GenerateTZCNT(void* address, const ZydisDecodedInstruction& instruct
         }
     }
 
-    if (is_16bit) {
-        c.mov(dst, 16);
-        c.bsf(dst, scratch.cvt16());
-    } else if (is_32bit) {
-        c.mov(dst, 32);
-        c.bsf(dst, scratch.cvt32());
-    } else {
-        c.mov(dst, 64);
-        c.bsf(dst, scratch);
-    }
-
     Xbyak::Label source_is_zero;
     Xbyak::Label done;
-    c.cmp(dst, instruction.operand_width);
-    c.je(source_is_zero);
+    if (is_16bit) {
+        c.test(scratch.cvt16(), scratch.cvt16());
+    } else if (is_32bit) {
+        c.test(scratch.cvt32(), scratch.cvt32());
+    } else {
+        c.test(scratch, scratch);
+    }
+    c.jz(source_is_zero);
+
+    // Nonzero input: BSF is defined and returns exactly the trailing-zero count.
+    if (is_16bit) {
+        c.bsf(dst, scratch.cvt16());
+    } else if (is_32bit) {
+        c.bsf(dst, scratch.cvt32());
+    } else {
+        c.bsf(dst, scratch);
+    }
+    // TZCNT defines ZF from the result and CF=0 for every nonzero source.
+    // CMP dst,0 supplies both flags (CF is necessarily clear).
     c.cmp(dst, 0);
-    c.clc();
     c.jmp(done);
+
     c.L(source_is_zero);
+    c.mov(dst, instruction.operand_width);
     c.cmp(dst, 0);
     c.stc();
 
