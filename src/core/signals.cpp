@@ -312,6 +312,26 @@ void SignalHandler(int sig, siginfo_t* info, void* raw_context) {
                      fmt::ptr(info != nullptr ? info->si_addr : nullptr),
                      fmt::ptr(code_address),
                      instruction);
+
+#if defined(ARCH_X86_64)
+        // Dump the guest-visible register state. For Undertale's current
+        // instruction, div [r8+r15*8+0x2C4], this also calculates its
+        // memory operand address so the zero divisor can be traced.
+        if (raw_context != nullptr) {
+            const auto& m = context.uc_mcontext;
+            const u64 divisor_address = m.mc_r8 + (m.mc_r15 * 8) + 0x2C4;
+            LOG_CRITICAL(
+                Debug,
+                "SIGFPE registers: RAX={:#018x} RBX={:#018x} RCX={:#018x} RDX={:#018x} "
+                "RSI={:#018x} RDI={:#018x} RBP={:#018x} RSP={:#018x} "
+                "R8={:#018x} R9={:#018x} R10={:#018x} R11={:#018x} "
+                "R12={:#018x} R13={:#018x} R14={:#018x} R15={:#018x} "
+                "DIVISOR_ADDRESS={:#018x}",
+                m.mc_rax, m.mc_rbx, m.mc_rcx, m.mc_rdx, m.mc_rsi, m.mc_rdi, m.mc_rbp,
+                m.mc_rsp, m.mc_r8, m.mc_r9, m.mc_r10, m.mc_r11, m.mc_r12, m.mc_r13,
+                m.mc_r14, m.mc_r15, divisor_address);
+        }
+#endif
     }
 
     switch (sig) {
