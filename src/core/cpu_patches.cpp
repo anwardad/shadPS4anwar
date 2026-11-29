@@ -300,7 +300,7 @@ static int ZydisGprRegisterIndex(ZydisRegister reg) {
     return -1;
 }
 
-static bool IsStackPointerRegister(ZydisRegister reg) {
+static bool IsExplicitStackPointerRegister(ZydisRegister reg) {
     return reg == ZYDIS_REGISTER_SP || reg == ZYDIS_REGISTER_ESP ||
            reg == ZYDIS_REGISTER_RSP;
 }
@@ -357,7 +357,7 @@ static bool FilterNoBMI1Tzcnt(const ZydisDecodedOperand* operands) {
                (reg >= ZYDIS_REGISTER_RAX && reg <= ZYDIS_REGISTER_R15);
     };
     if (dst.type != ZYDIS_OPERAND_TYPE_REGISTER || !is_gpr(dst.reg.value) ||
-        IsStackPointerRegister(dst.reg.value) ||
+        IsExplicitStackPointerRegister(dst.reg.value) ||
         (dst.size != 16 && dst.size != 32 && dst.size != 64) || src.size != dst.size) {
         return false;
     }
@@ -502,7 +502,7 @@ static void GenerateBLSMSK(void* address, const ZydisDecodedInstruction& instruc
     // Snapshot the source before writing the destination; this handles DEST == SRC.
     if (is_src_reg) {
         const auto src = ZydisToXbyakRegisterOperand(operands[1]);
-        if (IsStackPointerRegister(operands[1].reg.value)) {
+        if (IsExplicitStackPointerRegister(operands[1].reg.value)) {
             c.lea(scratch, ptr[rsp + stack_adjustment]);
         } else if (is_64bit) {
             c.mov(scratch, src);
@@ -585,7 +585,7 @@ static void GenerateTZCNT(void* address, const ZydisDecodedInstruction& instruct
     // Preserve the input before writing the destination (which may alias it).
     if (is_src_reg) {
         const auto src = ZydisToXbyakGprOperand(operands[1]);
-        if (IsStackPointerRegister(operands[1].reg.value)) {
+        if (IsExplicitStackPointerRegister(operands[1].reg.value)) {
             c.lea(scratch, ptr[rsp + stack_adjustment]);
         } else if (is_16bit) {
             c.mov(scratch.cvt16(), src);
