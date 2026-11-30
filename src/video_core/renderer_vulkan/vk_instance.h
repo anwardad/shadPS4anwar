@@ -330,12 +330,6 @@ public:
         return properties.deviceType == vk::PhysicalDeviceType::eIntegratedGpu;
     }
 
-    /// Returns if the device uses host system memory for graphics allocations.
-    /// CPU Vulkan devices such as llvmpipe share the system memory pool.
-    bool IsHostMemoryDevice() const {
-        return IsIntegrated() || properties.deviceType == vk::PhysicalDeviceType::eCpu;
-    }
-
     /// Returns the pipeline cache unique identifier
     const auto GetPipelineCacheUUID() const {
         return properties.pipelineCacheUUID;
