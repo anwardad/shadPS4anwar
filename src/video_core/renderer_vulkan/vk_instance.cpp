@@ -691,10 +691,7 @@ void Instance::CollectDeviceParameters() {
 
     LOG_INFO(Render_Vulkan, "GPU_Vendor: {}", vendor_name);
     LOG_INFO(Render_Vulkan, "GPU_Model: {}", model_name);
-    LOG_INFO(Render_Vulkan, "GPU_Device_Type: {}", vk::to_string(properties.deviceType));
     LOG_INFO(Render_Vulkan, "GPU_Integrated: {}", IsIntegrated() ? "Yes" : "No");
-    LOG_INFO(Render_Vulkan, "GPU_Host_Memory_Device: {}",
-             IsHostMemoryDevice() ? "Yes" : "No");
     LOG_INFO(Render_Vulkan, "GPU_Vulkan_Driver: {}", driver_name);
     LOG_INFO(Render_Vulkan, "GPU_Vulkan_Version: {}", api_version);
     LOG_INFO(Render_Vulkan, "GPU_Vulkan_Extensions: {}", extensions);
@@ -711,12 +708,11 @@ void Instance::CollectPhysicalMemoryInfo() {
     total_memory_budget = 0;
     u64 device_initial_usage = 0;
     u64 local_memory = 0;
-    const bool host_memory_device = IsHostMemoryDevice();
     for (size_t i = 0; i < num_props; ++i) {
         const bool is_device_local =
             (memory_props.memoryHeaps[i].flags & vk::MemoryHeapFlagBits::eDeviceLocal) !=
             vk::MemoryHeapFlags{};
-        if (!host_memory_device && !is_device_local) {
+        if (!IsIntegrated() && !is_device_local) {
             // Ignore non-device local memory on discrete GPUs.
             continue;
         }
@@ -732,28 +728,15 @@ void Instance::CollectPhysicalMemoryInfo() {
         // If memory budget is not supported, use the size of the heap as the budget.
         total_memory_budget += memory_props.memoryHeaps[i].size;
     }
-    // Report the budget returned by Vulkan before applying shadPS4's safety reserve.
-    // This is especially useful for CPU Vulkan devices whose "device-local" heap is
-    // actually backed by the host's system RAM.
-    const u64 reported_budget = total_memory_budget;
-    const u64 available_memory =
-        reported_budget > device_initial_usage ? reported_budget - device_initial_usage : 0;
-    LOG_INFO(Render_Vulkan,
-             "GPU memory budget details: heap budget={} MiB, heap usage={} MiB, "
-             "available={} MiB, host-memory device={}",
-             reported_budget / 1_MB, device_initial_usage / 1_MB, available_memory / 1_MB,
-             host_memory_device ? "Yes" : "No");
-
-    if (!host_memory_device) {
-        // Reserve some memory for the system on discrete GPUs.
+    if (!IsIntegrated()) {
+        // We reserve some memory for the system.
         const u64 system_memory = std::min<u64>(total_memory_budget / 8, 1_GB);
         total_memory_budget -= system_memory;
     } else {
-        // Integrated GPUs and CPU Vulkan devices share host RAM. Leave 8 GiB for
-        // the OS and other applications, but retain the existing 2 GiB minimum.
-        const u64 remaining_after_reserve =
-            available_memory > 8_GB ? available_memory - 8_GB : 0;
-        total_memory_budget = std::max<u64>(remaining_after_reserve, 2_GB);
+        // Leave at least 8 GB for the system on integrated GPUs.
+        const s64 available_memory = static_cast<s64>(total_memory_budget - device_initial_usage);
+        total_memory_budget =
+            static_cast<u64>(std::max<s64>(available_memory - 8_GB, static_cast<s64>(2_GB)));
     }
     LOG_INFO(Render_Vulkan, "GPU memory budget is {} MiB", total_memory_budget / 1_MB);
 }
