@@ -368,6 +368,33 @@ static bool FilterNoBMI1Tzcnt(const ZydisDecodedOperand* operands) {
     return src.type == ZYDIS_OPERAND_TYPE_MEMORY;
 }
 
+// LZCNT is a separate CPUID feature from BMI1. On older processors its
+// encoding executes as BSR, which silently produces a different result.
+static bool FilterNoLZCNT(const ZydisDecodedOperand* operands) {
+    Cpu cpu;
+    if (cpu.has(Cpu::tLZCNT)) {
+        return false;
+    }
+
+    const auto& dst = operands[0];
+    const auto& src = operands[1];
+    const auto is_gpr = [](ZydisRegister reg) {
+        return (reg >= ZYDIS_REGISTER_AX && reg <= ZYDIS_REGISTER_R15W) ||
+               (reg >= ZYDIS_REGISTER_EAX && reg <= ZYDIS_REGISTER_R15D) ||
+               (reg >= ZYDIS_REGISTER_RAX && reg <= ZYDIS_REGISTER_R15);
+    };
+    if (dst.type != ZYDIS_OPERAND_TYPE_REGISTER || !is_gpr(dst.reg.value) ||
+        IsExplicitStackPointerRegister(dst.reg.value) ||
+        (dst.size != 16 && dst.size != 32 && dst.size != 64) || src.size != dst.size) {
+        return false;
+    }
+
+    if (src.type == ZYDIS_OPERAND_TYPE_REGISTER) {
+        return is_gpr(src.reg.value);
+    }
+    return src.type == ZYDIS_OPERAND_TYPE_MEMORY;
+}
+
 static bool FilterNoBMI1Andn(const ZydisDecodedOperand* operands) {
     Cpu cpu;
     if (cpu.has(Cpu::tBMI1)) {
@@ -636,6 +663,96 @@ static void GenerateTZCNT(void* address, const ZydisDecodedInstruction& instruct
     c.jmp(done);
 
     c.L(source_is_zero);
+    c.mov(dst, instruction.operand_width);
+    c.cmp(dst, 0);
+    c.stc();
+
+    c.L(done);
+    c.pop(scratch);
+    c.lea(rsp, ptr[rsp + red_zone_size]);
+}
+
+// LZCNT counts leading zero bits. BSR gives the highest-set-bit index for
+// nonzero inputs, so the result is (operand_width - 1) - BSR(SRC).
+// Unlike BMI1, LZCNT has its own CPUID feature bit and must be checked separately.
+static void GenerateLZCNT(void* address, const ZydisDecodedInstruction& instruction,
+                          const ZydisDecodedOperand* operands, Xbyak::CodeGenerator& c) {
+    ASSERT_MSG(instruction.operand_width == 16 || instruction.operand_width == 32 ||
+                   instruction.operand_width == 64,
+               "LZCNT operand width must be 16, 32, or 64 bits");
+
+    const auto dst = ZydisToXbyakGprOperand(operands[0]);
+    const bool is_16bit = instruction.operand_width == 16;
+    const bool is_32bit = instruction.operand_width == 32;
+    const bool is_src_reg = operands[1].type == ZYDIS_OPERAND_TYPE_REGISTER;
+    const Xbyak::Reg64 scratch = SelectBmiScratch(operands[0], operands[1]);
+
+    // Keep temporary stack use below the 128-byte host/guest red zone.
+    constexpr int red_zone_size = 128;
+    constexpr int stack_adjustment = red_zone_size + static_cast<int>(sizeof(u64));
+    c.lea(rsp, ptr[rsp - red_zone_size]);
+    c.push(scratch);
+
+    // Snapshot the source before writing the destination; this handles DEST == SRC.
+    if (is_src_reg) {
+        const auto src = ZydisToXbyakGprOperand(operands[1]);
+        if (IsExplicitStackPointerRegister(operands[1].reg.value)) {
+            c.lea(scratch, ptr[rsp + stack_adjustment]);
+        } else if (is_16bit) {
+            c.mov(scratch.cvt16(), src);
+        } else if (is_32bit) {
+            c.mov(scratch.cvt32(), src);
+        } else {
+            c.mov(scratch, src);
+        }
+    } else {
+        ZydisDecodedOperand source = operands[1];
+        if (source.mem.base == ZYDIS_REGISTER_RSP ||
+            source.mem.base == ZYDIS_REGISTER_ESP) {
+            source.mem.disp.value += stack_adjustment;
+            source.mem.disp.size = 32;
+        }
+        const auto src = ZydisToXbyakMemoryOperand(address, instruction, source);
+        if (is_16bit) {
+            c.mov(scratch.cvt16(), src);
+        } else if (is_32bit) {
+            c.mov(scratch.cvt32(), src);
+        } else {
+            c.mov(scratch, src);
+        }
+    }
+
+    Xbyak::Label source_is_zero;
+    Xbyak::Label done;
+    if (is_16bit) {
+        c.test(scratch.cvt16(), scratch.cvt16());
+    } else if (is_32bit) {
+        c.test(scratch.cvt32(), scratch.cvt32());
+    } else {
+        c.test(scratch, scratch);
+    }
+    c.jz(source_is_zero);
+
+    // Nonzero input: BSR returns the most-significant set-bit index.
+    // Convert that index to the leading-zero count and establish ZF=0, CF=0.
+    if (is_16bit) {
+        c.bsr(dst, scratch.cvt16());
+        c.neg(dst);
+        c.add(dst, 15);
+    } else if (is_32bit) {
+        c.bsr(dst, scratch.cvt32());
+        c.neg(dst);
+        c.add(dst, 31);
+    } else {
+        c.bsr(dst, scratch);
+        c.neg(dst);
+        c.add(dst, 63);
+    }
+    c.cmp(dst, 0);
+    c.jmp(done);
+
+    c.L(source_is_zero);
+    // LZCNT returns the operand width for zero input and sets CF=1, ZF=0.
     c.mov(dst, instruction.operand_width);
     c.cmp(dst, 0);
     c.stc();
@@ -1865,8 +1982,9 @@ static const bool need_tcb_trampoline = false;
 
 static const std::unordered_map<ZydisMnemonic, std::vector<PatchInfo>> Patches = {
     // BMI1 compatibility for hosts such as Intel Ivy Bridge.
-    // MOVBE is independent of BMI1 and has its own CPUID feature bit.
+    // MOVBE and LZCNT are independent of BMI1 and have their own CPUID feature bits.
     {ZYDIS_MNEMONIC_MOVBE, {{FilterNoMOVBE, GenerateMOVBE, true}}},
+    {ZYDIS_MNEMONIC_LZCNT, {{FilterNoLZCNT, GenerateLZCNT, true}}},
     {ZYDIS_MNEMONIC_ANDN, {{FilterNoBMI1Andn, GenerateANDN, true}}},
     {ZYDIS_MNEMONIC_BEXTR, {{FilterNoBMI1Bextr, GenerateBEXTR, true}}},
     {ZYDIS_MNEMONIC_BLSI, {{FilterNoBMI1, GenerateBLSI, true}}},
