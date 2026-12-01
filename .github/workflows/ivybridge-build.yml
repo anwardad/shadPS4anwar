@@ -1,7 +1,8 @@
+
 # SPDX-FileCopyrightText: 2026 shadPS4 Emulator Project
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-name: Ivy Bridge AVX1 Build
+name: shadPS4 Vulkan 1.2 - Ivy Bridge Build
 
 on:
   workflow_dispatch:
@@ -11,27 +12,46 @@ permissions:
 
 jobs:
   build-linux-ivybridge:
-    name: Linux x86-64 / Ivy Bridge (AVX1)
+    name: Linux x86-64 / Ivy Bridge AVX1
     runs-on: ubuntu-24.04
+
     steps:
+      # 1. Download the repository and all dependencies
       - name: Checkout repository and submodules
         uses: actions/checkout@v6
         with:
           submodules: recursive
 
+      # 2. Check that the required submodules were downloaded
+      - name: Verify source dependencies
+        run: |
+          git submodule status --recursive
+          test -f externals/vulkan-headers/include/vulkan/vulkan.hpp
+          echo "Vulkan-Headers successfully initialized."
+
+      # 3. Install LLVM 19
       - name: Add LLVM repository
         run: |
-          wget -O - https://apt.llvm.org/llvm-snapshot.gpg.key | sudo apt-key add -
-          sudo add-apt-repository 'deb http://apt.llvm.org/noble/ llvm-toolchain-noble-19 main'
+          sudo install -d -m 0755 /etc/apt/keyrings
 
-      - name: Install build dependencies
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key \
+            | sudo gpg --dearmor --yes \
+                -o /etc/apt/keyrings/llvm.gpg
+
+          echo "deb [signed-by=/etc/apt/keyrings/llvm.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble-19 main" \
+            | sudo tee /etc/apt/sources.list.d/llvm-19.list
+
+      # 4. Install build dependencies
+      - name: Install dependencies
         run: |
           sudo apt-get update
+
           sudo apt-get install -y \
             clang-19 \
             mold \
             ninja-build \
             build-essential \
+            file \
             libx11-dev \
             libxext-dev \
             libwayland-dev \
@@ -49,13 +69,18 @@ jobs:
             libxss-dev \
             libxtst-dev
 
-      - name: Show runner and compiler information
+      # 5. Show compiler and runner information
+      - name: Show system information
         run: |
           uname -a
+          clang-19 --version
           clang++-19 --version
+          cmake --version
+          ninja --version
           lscpu
 
-      - name: Configure for Ivy Bridge
+      # 6. Configure CMake for Intel Ivy Bridge
+      - name: Configure shadPS4
         run: |
           cmake --fresh -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
@@ -65,21 +90,29 @@ jobs:
             -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=mold" \
             -DCMAKE_SHARED_LINKER_FLAGS="-fuse-ld=mold"
 
-      - name: Verify the Ivy Bridge compiler target was applied
+      # 7. Verify CPU compatibility flags
+      - name: Verify Ivy Bridge target
         run: |
           grep -m 1 -- '-march=ivybridge' build/build.ninja
 
-      - name: Build shadPS4
-        run: cmake --build build --parallel 2
+          grep -m 1 -- '-mno-avx2' build/build.ninja
+          grep -m 1 -- '-mno-bmi2' build/build.ninja
 
-      - name: Inspect output
+      # 8. Compile
+      - name: Build shadPS4
+        run: |
+          cmake --build build --parallel 2
+
+      # 9. Verify executable
+      - name: Inspect executable
         run: |
           file build/shadps4
           ls -lh build/shadps4
 
-      - name: Upload Ivy Bridge build
+      # 10. Upload compiled binary
+      - name: Upload shadPS4 artifact
         uses: actions/upload-artifact@v7
         with:
-          name: shadPS4-linux-ivybridge-avx1
+          name: shadPS4-linux-vulkan12-ivybridge
           path: build/shadps4
           if-no-files-found: error
