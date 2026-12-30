@@ -229,10 +229,16 @@ std::string Instance::GetDriverVersionName() {
 }
 
 bool Instance::CreateDevice() {
+    const auto supports_extension = [&](std::string_view name) {
+        return std::find(available_extensions.begin(), available_extensions.end(), name) !=
+               available_extensions.end();
+    };
+
+    // Vulkan 1.3 promoted feature/property structures are not valid in a Vulkan 1.2
+    // query chain. Keep the common Vulkan 1.1/1.2 and extension queries separate.
     const vk::StructureChain feature_chain = physical_device.getFeatures2<
         vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan11Features,
-        vk::PhysicalDeviceVulkan12Features, vk::PhysicalDeviceVulkan13Features,
-        vk::PhysicalDeviceRobustness2FeaturesEXT,
+        vk::PhysicalDeviceVulkan12Features, vk::PhysicalDeviceRobustness2FeaturesEXT,
         vk::PhysicalDeviceExtendedDynamicState3FeaturesEXT,
         vk::PhysicalDevicePrimitiveTopologyListRestartFeaturesEXT,
         vk::PhysicalDeviceShaderAtomicFloat2FeaturesEXT,
@@ -240,14 +246,56 @@ bool Instance::CreateDevice() {
         vk::PhysicalDeviceImage2DViewOf3DFeaturesEXT, vk::PhysicalDeviceShaderClockFeaturesKHR>();
     features = feature_chain.get().features;
 
+    properties = physical_device.getProperties();
     const vk::StructureChain properties_chain = physical_device.getProperties2<
         vk::PhysicalDeviceProperties2, vk::PhysicalDeviceVulkan11Properties,
-        vk::PhysicalDeviceVulkan12Properties, vk::PhysicalDeviceVulkan13Properties,
-        vk::PhysicalDevicePushDescriptorPropertiesKHR>();
+        vk::PhysicalDeviceVulkan12Properties, vk::PhysicalDevicePushDescriptorPropertiesKHR>();
     vk11_props = properties_chain.get<vk::PhysicalDeviceVulkan11Properties>();
     vk12_props = properties_chain.get<vk::PhysicalDeviceVulkan12Properties>();
-    vk13_props = properties_chain.get<vk::PhysicalDeviceVulkan13Properties>();
     push_descriptor_props = properties_chain.get<vk::PhysicalDevicePushDescriptorPropertiesKHR>();
+
+    vk13_props = vk::PhysicalDeviceVulkan13Properties{};
+    if (properties.apiVersion >= VK_API_VERSION_1_3) {
+        const auto core_properties = physical_device.getProperties2<
+            vk::PhysicalDeviceProperties2, vk::PhysicalDeviceVulkan13Properties>();
+        vk13_props = core_properties.get<vk::PhysicalDeviceVulkan13Properties>();
+    } else if (supports_extension(VK_KHR_MAINTENANCE_4_EXTENSION_NAME)) {
+        const auto maintenance4_properties = physical_device.getProperties2<
+            vk::PhysicalDeviceProperties2, vk::PhysicalDeviceMaintenance4PropertiesKHR>();
+        vk13_props.maxBufferSize =
+            maintenance4_properties.get<vk::PhysicalDeviceMaintenance4PropertiesKHR>().maxBufferSize;
+    } else {
+        vk13_props.maxBufferSize = properties.limits.maxStorageBufferRange;
+    }
+
+    vk13_features = vk::PhysicalDeviceVulkan13Features{};
+    if (properties.apiVersion >= VK_API_VERSION_1_3) {
+        const auto core_features = physical_device.getFeatures2<
+            vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan13Features>();
+        vk13_features = core_features.get<vk::PhysicalDeviceVulkan13Features>();
+    } else {
+        if (supports_extension(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME)) {
+            const auto dynamic_rendering_features = physical_device.getFeatures2<
+                vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceDynamicRenderingFeaturesKHR>();
+            vk13_features.dynamicRendering =
+                dynamic_rendering_features.get<vk::PhysicalDeviceDynamicRenderingFeaturesKHR>()
+                    .dynamicRendering;
+        }
+        if (supports_extension(VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME)) {
+            const auto synchronization2_features = physical_device.getFeatures2<
+                vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceSynchronization2FeaturesKHR>();
+            vk13_features.synchronization2 =
+                synchronization2_features.get<vk::PhysicalDeviceSynchronization2FeaturesKHR>()
+                    .synchronization2;
+        }
+        if (supports_extension(VK_KHR_MAINTENANCE_4_EXTENSION_NAME)) {
+            const auto maintenance4_features = physical_device.getFeatures2<
+                vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceMaintenance4FeaturesKHR>();
+            vk13_features.maintenance4 =
+                maintenance4_features.get<vk::PhysicalDeviceMaintenance4FeaturesKHR>()
+                    .maintenance4;
+        }
+    }
     LOG_INFO(Render_Vulkan, "Physical device subgroup size {}", vk11_props.subgroupSize);
 
     if (available_extensions.empty()) {
@@ -281,6 +329,20 @@ bool Instance::CreateDevice() {
                VK_EXT_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME);
     ASSERT_MSG(add_extension(VK_EXT_ROBUSTNESS_2_EXTENSION_NAME),
                "Required Vulkan extension unavailable: {}", VK_EXT_ROBUSTNESS_2_EXTENSION_NAME);
+
+    // Dynamic rendering and Synchronization2 are core in Vulkan 1.3. On Vulkan 1.2
+    // implementations, explicitly enable the promoted KHR extensions and their features.
+    if (properties.apiVersion < VK_API_VERSION_1_3) {
+        ASSERT_MSG(add_extension(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME) &&
+                       vk13_features.dynamicRendering,
+                   "Vulkan 1.2 device lacks VK_KHR_dynamic_rendering with dynamicRendering");
+        ASSERT_MSG(add_extension(VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME) &&
+                       vk13_features.synchronization2,
+                   "Vulkan 1.2 device lacks VK_KHR_synchronization2 with synchronization2");
+        ASSERT_MSG(add_extension(VK_KHR_MAINTENANCE_4_EXTENSION_NAME) &&
+                       vk13_features.maintenance4,
+                   "Vulkan 1.2 device lacks VK_KHR_maintenance4 with maintenance4");
+    }
 
     const auto robustness2_features = feature_chain.get<vk::PhysicalDeviceRobustness2FeaturesEXT>();
     ASSERT_MSG(robustness2_features.robustBufferAccess2,
