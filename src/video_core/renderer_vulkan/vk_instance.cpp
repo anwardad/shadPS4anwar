@@ -250,6 +250,8 @@ bool Instance::CreateDevice() {
         vk::PhysicalDeviceWorkgroupMemoryExplicitLayoutFeaturesKHR,
         vk::PhysicalDeviceImage2DViewOf3DFeaturesEXT, vk::PhysicalDeviceShaderClockFeaturesKHR>();
     features = feature_chain.get().features;
+    LOG_INFO(Render_Vulkan, "Sparse buffer support: binding={}, residency={}",
+             features.sparseBinding, features.sparseResidencyBuffer);
 
     properties = physical_device.getProperties();
     const vk::StructureChain properties_chain = physical_device.getProperties2<
