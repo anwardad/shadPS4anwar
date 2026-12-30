@@ -73,6 +73,11 @@ if (ARCHITECTURE STREQUAL "x86_64")
         add_compile_options(-march=x86-64-v3)
     elseif (SHADPS4_CPU_TARGET STREQUAL "ivybridge")
         message(STATUS "CPU target: Intel Ivy Bridge (AVX1; AVX2/FMA/BMI disabled)")
+        # SDL probes the build host and can enable its own AVX2 routines even when
+        # the parent target is compiled for Ivy Bridge. Keep AVX1, but force all
+        # SDL AVX2/AVX-512 code paths off for this CPU target.
+        set(SDL_AVX2 OFF CACHE BOOL "Disable SDL AVX2 code for Ivy Bridge" FORCE)
+        set(SDL_AVX512F OFF CACHE BOOL "Disable SDL AVX-512 code for Ivy Bridge" FORCE)
         add_compile_options(
             -march=ivybridge
             -mno-avx2
