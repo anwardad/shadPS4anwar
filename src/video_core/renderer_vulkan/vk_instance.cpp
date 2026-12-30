@@ -477,7 +477,7 @@ bool Instance::CreateDevice() {
 
     const auto vk11_features = feature_chain.get<vk::PhysicalDeviceVulkan11Features>();
     vk12_features = feature_chain.get<vk::PhysicalDeviceVulkan12Features>();
-    vk13_features = feature_chain.get<vk::PhysicalDeviceVulkan13Features>();
+    // vk13_features was queried above using the core or KHR structure for this API version.
     if (!vk12_features.bufferDeviceAddress) {
         LOG_WARNING(Render_Vulkan,
                     "bufferDeviceAddress is unavailable, direct memory access cannot be used");
