@@ -44,7 +44,7 @@ std::vector<std::string> GetSupportedExtensions(vk::PhysicalDevice physical) {
 }
 
 vk::FormatProperties3 GetFormatProperties(vk::PhysicalDevice physical, vk::Format format,
-                                               bool supports_format_feature_flags2) {
+                                          bool supports_format_feature_flags2) {
     vk::FormatProperties3 properties3{};
     if (supports_format_feature_flags2) {
         vk::FormatProperties2 properties2 = {
@@ -55,12 +55,14 @@ vk::FormatProperties3 GetFormatProperties(vk::PhysicalDevice physical, vk::Forma
         // Vulkan 1.2 does not guarantee the promoted 64-bit format feature flags.
         // Preserve all core Vulkan 1.0 format bits through the legacy query.
         const vk::FormatProperties legacy = physical.getFormatProperties(format);
-        properties3.linearTilingFeatures = vk::FormatFeatureFlags2{
-            static_cast<VkFormatFeatureFlags2>(static_cast<VkFormatFeatureFlags>(legacy.linearTilingFeatures))};
-        properties3.optimalTilingFeatures = vk::FormatFeatureFlags2{
-            static_cast<VkFormatFeatureFlags2>(static_cast<VkFormatFeatureFlags>(legacy.optimalTilingFeatures))};
-        properties3.bufferFeatures = vk::FormatFeatureFlags2{
-            static_cast<VkFormatFeatureFlags2>(static_cast<VkFormatFeatureFlags>(legacy.bufferFeatures))};
+        properties3.linearTilingFeatures =
+            vk::FormatFeatureFlags2{static_cast<VkFormatFeatureFlags2>(
+                static_cast<VkFormatFeatureFlags>(legacy.linearTilingFeatures))};
+        properties3.optimalTilingFeatures =
+            vk::FormatFeatureFlags2{static_cast<VkFormatFeatureFlags2>(
+                static_cast<VkFormatFeatureFlags>(legacy.optimalTilingFeatures))};
+        properties3.bufferFeatures = vk::FormatFeatureFlags2{static_cast<VkFormatFeatureFlags2>(
+            static_cast<VkFormatFeatureFlags>(legacy.bufferFeatures))};
     }
     return properties3;
 }
@@ -71,7 +73,8 @@ std::unordered_map<vk::Format, vk::FormatProperties3> GetFormatProperties(
     for (const auto& format_info : LiverpoolToVK::SurfaceFormats()) {
         const auto format = format_info.vk_format;
         if (!format_properties.contains(format)) {
-            format_properties.emplace(format, GetFormatProperties(physical, format, supports_format_feature_flags2));
+            format_properties.emplace(
+                format, GetFormatProperties(physical, format, supports_format_feature_flags2));
         }
     }
     for (const auto& format_info : LiverpoolToVK::DepthFormats()) {
@@ -256,44 +259,50 @@ bool Instance::CreateDevice() {
 
     vk13_props = vk::PhysicalDeviceVulkan13Properties{};
     if (properties.apiVersion >= VK_API_VERSION_1_3) {
-        const auto core_properties = physical_device.getProperties2<
-            vk::PhysicalDeviceProperties2, vk::PhysicalDeviceVulkan13Properties>();
+        const auto core_properties =
+            physical_device.getProperties2<vk::PhysicalDeviceProperties2,
+                                           vk::PhysicalDeviceVulkan13Properties>();
         vk13_props = core_properties.get<vk::PhysicalDeviceVulkan13Properties>();
     } else if (supports_extension(VK_KHR_MAINTENANCE_4_EXTENSION_NAME)) {
-        const auto maintenance4_properties = physical_device.getProperties2<
-            vk::PhysicalDeviceProperties2, vk::PhysicalDeviceMaintenance4PropertiesKHR>();
+        const auto maintenance4_properties =
+            physical_device.getProperties2<vk::PhysicalDeviceProperties2,
+                                           vk::PhysicalDeviceMaintenance4PropertiesKHR>();
         vk13_props.maxBufferSize =
-            maintenance4_properties.get<vk::PhysicalDeviceMaintenance4PropertiesKHR>().maxBufferSize;
+            maintenance4_properties.get<vk::PhysicalDeviceMaintenance4PropertiesKHR>()
+                .maxBufferSize;
     } else {
         vk13_props.maxBufferSize = properties.limits.maxStorageBufferRange;
     }
 
     vk13_features = vk::PhysicalDeviceVulkan13Features{};
     if (properties.apiVersion >= VK_API_VERSION_1_3) {
-        const auto core_features = physical_device.getFeatures2<
-            vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan13Features>();
+        const auto core_features =
+            physical_device
+                .getFeatures2<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan13Features>();
         vk13_features = core_features.get<vk::PhysicalDeviceVulkan13Features>();
     } else {
         if (supports_extension(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME)) {
-            const auto dynamic_rendering_features = physical_device.getFeatures2<
-                vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceDynamicRenderingFeaturesKHR>();
+            const auto dynamic_rendering_features =
+                physical_device.getFeatures2<vk::PhysicalDeviceFeatures2,
+                                             vk::PhysicalDeviceDynamicRenderingFeaturesKHR>();
             vk13_features.dynamicRendering =
                 dynamic_rendering_features.get<vk::PhysicalDeviceDynamicRenderingFeaturesKHR>()
                     .dynamicRendering;
         }
         if (supports_extension(VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME)) {
-            const auto synchronization2_features = physical_device.getFeatures2<
-                vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceSynchronization2FeaturesKHR>();
+            const auto synchronization2_features =
+                physical_device.getFeatures2<vk::PhysicalDeviceFeatures2,
+                                             vk::PhysicalDeviceSynchronization2FeaturesKHR>();
             vk13_features.synchronization2 =
                 synchronization2_features.get<vk::PhysicalDeviceSynchronization2FeaturesKHR>()
                     .synchronization2;
         }
         if (supports_extension(VK_KHR_MAINTENANCE_4_EXTENSION_NAME)) {
-            const auto maintenance4_features = physical_device.getFeatures2<
-                vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceMaintenance4FeaturesKHR>();
+            const auto maintenance4_features =
+                physical_device.getFeatures2<vk::PhysicalDeviceFeatures2,
+                                             vk::PhysicalDeviceMaintenance4FeaturesKHR>();
             vk13_features.maintenance4 =
-                maintenance4_features.get<vk::PhysicalDeviceMaintenance4FeaturesKHR>()
-                    .maintenance4;
+                maintenance4_features.get<vk::PhysicalDeviceMaintenance4FeaturesKHR>().maintenance4;
         }
     }
     LOG_INFO(Render_Vulkan, "Physical device subgroup size {}", vk11_props.subgroupSize);
@@ -339,8 +348,7 @@ bool Instance::CreateDevice() {
         ASSERT_MSG(add_extension(VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME) &&
                        vk13_features.synchronization2,
                    "Vulkan 1.2 device lacks VK_KHR_synchronization2 with synchronization2");
-        ASSERT_MSG(add_extension(VK_KHR_MAINTENANCE_4_EXTENSION_NAME) &&
-                       vk13_features.maintenance4,
+        ASSERT_MSG(add_extension(VK_KHR_MAINTENANCE_4_EXTENSION_NAME) && vk13_features.maintenance4,
                    "Vulkan 1.2 device lacks VK_KHR_maintenance4 with maintenance4");
     }
 
@@ -794,8 +802,7 @@ void Instance::CollectDeviceParameters() {
     LOG_INFO(Render_Vulkan, "GPU_Model: {}", model_name);
     LOG_INFO(Render_Vulkan, "GPU_Device_Type: {}", vk::to_string(properties.deviceType));
     LOG_INFO(Render_Vulkan, "GPU_Integrated: {}", IsIntegrated() ? "Yes" : "No");
-    LOG_INFO(Render_Vulkan, "GPU_Host_Memory_Device: {}",
-             IsHostMemoryDevice() ? "Yes" : "No");
+    LOG_INFO(Render_Vulkan, "GPU_Host_Memory_Device: {}", IsHostMemoryDevice() ? "Yes" : "No");
     LOG_INFO(Render_Vulkan, "GPU_Vulkan_Driver: {}", driver_name);
     LOG_INFO(Render_Vulkan, "GPU_Vulkan_Version: {}", api_version);
     LOG_INFO(Render_Vulkan, "GPU_Vulkan_Extensions: {}", extensions);
@@ -855,8 +862,8 @@ void Instance::CollectPhysicalMemoryInfo() {
     } else if (IsIntegrated()) {
         // Preserve the existing safety reserve for integrated GPUs.
         const s64 available_memory_signed = static_cast<s64>(available_memory);
-        total_memory_budget = static_cast<u64>(
-            std::max<s64>(available_memory_signed - 8_GB, static_cast<s64>(2_GB)));
+        total_memory_budget =
+            static_cast<u64>(std::max<s64>(available_memory_signed - 8_GB, static_cast<s64>(2_GB)));
     } else {
         // Reserve some memory for the system on discrete GPUs.
         const u64 system_memory = std::min<u64>(total_memory_budget / 8, 1_GB);
