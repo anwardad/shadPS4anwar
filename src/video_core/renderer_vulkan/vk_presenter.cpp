@@ -998,7 +998,7 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
             ImGui::PopStyleColor();
         }
         ImGui::Core::Render(cmdbuf, swapchain_image_view, swapchain.GetExtent(),
-                              instance.ApiVersion());
+                            instance.ApiVersion());
 
         if (capture_with_overlays_count > 0) {
             auto& readback = pending_screenshot.emplace(
