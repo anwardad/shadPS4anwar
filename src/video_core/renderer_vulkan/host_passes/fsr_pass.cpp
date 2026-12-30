@@ -184,10 +184,12 @@ vk::ImageView FsrPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
             .subresourceRange = simple_subresource,
         },
     };
-    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
-        .imageMemoryBarrierCount = enter_barrier.size(),
-        .pImageMemoryBarriers = enter_barrier.data(),
-    }, api_version);
+    CmdPipelineBarrier2(cmdbuf,
+                        vk::DependencyInfo{
+                            .imageMemoryBarrierCount = enter_barrier.size(),
+                            .pImageMemoryBarriers = enter_barrier.data(),
+                        },
+                        api_version);
 
     FSRConstants consts{};
     FsrEasuCon(reinterpret_cast<AU1*>(&consts.Const0), reinterpret_cast<AU1*>(&consts.Const1),
@@ -265,10 +267,12 @@ vk::ImageView FsrPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
                 .subresourceRange = simple_subresource,
             },
         };
-        CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
-            .imageMemoryBarrierCount = img_barrier.size(),
-            .pImageMemoryBarriers = img_barrier.data(),
-        }, api_version);
+        CmdPipelineBarrier2(cmdbuf,
+                            vk::DependencyInfo{
+                                .imageMemoryBarrierCount = img_barrier.size(),
+                                .pImageMemoryBarriers = img_barrier.data(),
+                            },
+                            api_version);
 
         { // rcas
             consts = {};
@@ -375,10 +379,12 @@ vk::ImageView FsrPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
             .subresourceRange = simple_subresource,
         },
     };
-    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
-        .imageMemoryBarrierCount = return_barrier.size(),
-        .pImageMemoryBarriers = return_barrier.data(),
-    }, api_version);
+    CmdPipelineBarrier2(cmdbuf,
+                        vk::DependencyInfo{
+                            .imageMemoryBarrierCount = return_barrier.size(),
+                            .pImageMemoryBarriers = return_barrier.data(),
+                        },
+                        api_version);
 
     if (EmulatorSettings.IsVkHostMarkersEnabled()) {
         cmdbuf.endDebugUtilsLabelEXT();
