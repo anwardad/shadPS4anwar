@@ -320,6 +320,10 @@ void SetupCapabilities(const Info& info, const Profile& profile, const RuntimeIn
                         " that your Vulkan instance does not advertise. Results may vary");
         }
     }
+    if (info.hw_stage == HwStage::Fragment && profile.supports_shader_demote_to_helper_invocation) {
+        ctx.AddExtension("SPV_EXT_demote_to_helper_invocation");
+        ctx.AddCapability(spv::Capability::DemoteToHelperInvocationEXT);
+    }
     const auto stage = info.sw_stage;
     if (stage == SwStage::Vertex) {
         ctx.AddExtension("SPV_KHR_shader_draw_parameters");
