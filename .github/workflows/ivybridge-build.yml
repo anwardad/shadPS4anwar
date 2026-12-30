@@ -4,6 +4,10 @@
 
 name: shadPS4 Vulkan 1.2 - Ivy Bridge Build
 
+concurrency:
+  group: ivybridge-build-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [ivybridge-vulkan12]
