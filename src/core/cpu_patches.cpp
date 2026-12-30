@@ -301,13 +301,11 @@ static int ZydisGprRegisterIndex(ZydisRegister reg) {
 }
 
 static bool IsExplicitStackPointerRegister(ZydisRegister reg) {
-    return reg == ZYDIS_REGISTER_SP || reg == ZYDIS_REGISTER_ESP ||
-           reg == ZYDIS_REGISTER_RSP;
+    return reg == ZYDIS_REGISTER_SP || reg == ZYDIS_REGISTER_ESP || reg == ZYDIS_REGISTER_RSP;
 }
 
 static Xbyak::Reg ZydisToXbyakGprOperand(const ZydisDecodedOperand& operand) {
-    if (operand.reg.value >= ZYDIS_REGISTER_AX &&
-        operand.reg.value <= ZYDIS_REGISTER_R15W) {
+    if (operand.reg.value >= ZYDIS_REGISTER_AX && operand.reg.value <= ZYDIS_REGISTER_R15W) {
         return Xbyak::Reg16(operand.reg.value - ZYDIS_REGISTER_AX + Xbyak::Operand::AX);
     }
     return ZydisToXbyakRegisterOperand(operand);
@@ -319,21 +317,19 @@ static Xbyak::Reg ZydisToXbyakGprOperand(const ZydisDecodedOperand& operand) {
 static Xbyak::Reg64 SelectBmiScratch(const ZydisDecodedOperand& destination,
                                      const ZydisDecodedOperand& source) {
     const int destination_index = ZydisGprRegisterIndex(destination.reg.value);
-    const int source_index = source.type == ZYDIS_OPERAND_TYPE_REGISTER
-                                 ? ZydisGprRegisterIndex(source.reg.value)
-                                 : -1;
-    const int base_index = source.type == ZYDIS_OPERAND_TYPE_MEMORY &&
-                                   source.mem.base != ZYDIS_REGISTER_NONE &&
-                                   source.mem.base != ZYDIS_REGISTER_RIP &&
-                                   source.mem.base != ZYDIS_REGISTER_EIP
-                               ? ZydisGprRegisterIndex(source.mem.base)
-                               : -1;
-    const int index_index = source.type == ZYDIS_OPERAND_TYPE_MEMORY &&
-                                    source.mem.index != ZYDIS_REGISTER_NONE
-                                ? ZydisGprRegisterIndex(source.mem.index)
-                                : -1;
-    const std::array<Xbyak::Reg64, 15> candidates{
-        rax, rcx, rdx, rbx, rbp, rsi, rdi, r8, r9, r10, r11, r12, r13, r14, r15};
+    const int source_index =
+        source.type == ZYDIS_OPERAND_TYPE_REGISTER ? ZydisGprRegisterIndex(source.reg.value) : -1;
+    const int base_index =
+        source.type == ZYDIS_OPERAND_TYPE_MEMORY && source.mem.base != ZYDIS_REGISTER_NONE &&
+                source.mem.base != ZYDIS_REGISTER_RIP && source.mem.base != ZYDIS_REGISTER_EIP
+            ? ZydisGprRegisterIndex(source.mem.base)
+            : -1;
+    const int index_index =
+        source.type == ZYDIS_OPERAND_TYPE_MEMORY && source.mem.index != ZYDIS_REGISTER_NONE
+            ? ZydisGprRegisterIndex(source.mem.index)
+            : -1;
+    const std::array<Xbyak::Reg64, 15> candidates{rax, rcx, rdx, rbx, rbp, rsi, rdi, r8,
+                                                  r9,  r10, r11, r12, r13, r14, r15};
     const auto scratch_it = std::ranges::find_if(candidates, [&](const Xbyak::Reg64& reg) {
         const int index = reg.getIdx();
         return index != destination_index && index != source_index && index != base_index &&
@@ -428,8 +424,8 @@ static bool FilterNoBMI1Bextr(const ZydisDecodedOperand* operands) {
         return (reg >= ZYDIS_REGISTER_EAX && reg <= ZYDIS_REGISTER_R15D) ||
                (reg >= ZYDIS_REGISTER_RAX && reg <= ZYDIS_REGISTER_R15);
     };
-    if (operands[0].type != ZYDIS_OPERAND_TYPE_REGISTER ||
-        !is_gpr(operands[0].reg.value) || operands[0].reg.value == ZYDIS_REGISTER_RSP ||
+    if (operands[0].type != ZYDIS_OPERAND_TYPE_REGISTER || !is_gpr(operands[0].reg.value) ||
+        operands[0].reg.value == ZYDIS_REGISTER_RSP ||
         operands[0].reg.value == ZYDIS_REGISTER_ESP ||
         operands[2].type != ZYDIS_OPERAND_TYPE_REGISTER || !is_gpr(operands[2].reg.value)) {
         return false;
@@ -472,8 +468,7 @@ static void GenerateBLSI(void* address, const ZydisDecodedInstruction& instructi
         }
     } else {
         ZydisDecodedOperand source = operands[1];
-        if (source.mem.base == ZYDIS_REGISTER_RSP ||
-            source.mem.base == ZYDIS_REGISTER_ESP) {
+        if (source.mem.base == ZYDIS_REGISTER_RSP || source.mem.base == ZYDIS_REGISTER_ESP) {
             source.mem.disp.value += stack_adjustment;
             source.mem.disp.size = 32;
         }
@@ -538,8 +533,7 @@ static void GenerateBLSMSK(void* address, const ZydisDecodedInstruction& instruc
         }
     } else {
         ZydisDecodedOperand source = operands[1];
-        if (source.mem.base == ZYDIS_REGISTER_RSP ||
-            source.mem.base == ZYDIS_REGISTER_ESP) {
+        if (source.mem.base == ZYDIS_REGISTER_RSP || source.mem.base == ZYDIS_REGISTER_ESP) {
             source.mem.disp.value += stack_adjustment;
             source.mem.disp.size = 32;
         }
@@ -623,8 +617,7 @@ static void GenerateTZCNT(void* address, const ZydisDecodedInstruction& instruct
         }
     } else {
         ZydisDecodedOperand source = operands[1];
-        if (source.mem.base == ZYDIS_REGISTER_RSP ||
-            source.mem.base == ZYDIS_REGISTER_ESP) {
+        if (source.mem.base == ZYDIS_REGISTER_RSP || source.mem.base == ZYDIS_REGISTER_ESP) {
             source.mem.disp.value += stack_adjustment;
             source.mem.disp.size = 32;
         }
@@ -707,8 +700,7 @@ static void GenerateLZCNT(void* address, const ZydisDecodedInstruction& instruct
         }
     } else {
         ZydisDecodedOperand source = operands[1];
-        if (source.mem.base == ZYDIS_REGISTER_RSP ||
-            source.mem.base == ZYDIS_REGISTER_ESP) {
+        if (source.mem.base == ZYDIS_REGISTER_RSP || source.mem.base == ZYDIS_REGISTER_ESP) {
             source.mem.disp.value += stack_adjustment;
             source.mem.disp.size = 32;
         }
@@ -796,8 +788,7 @@ static void GenerateBLSR(void* address, const ZydisDecodedInstruction& instructi
         }
     } else {
         ZydisDecodedOperand source = operands[1];
-        if (source.mem.base == ZYDIS_REGISTER_RSP ||
-            source.mem.base == ZYDIS_REGISTER_ESP) {
+        if (source.mem.base == ZYDIS_REGISTER_RSP || source.mem.base == ZYDIS_REGISTER_ESP) {
             source.mem.disp.value += stack_adjustment;
             source.mem.disp.size = 32;
         }
@@ -858,8 +849,8 @@ static void GenerateBEXTR(void* address, const ZydisDecodedInstruction& instruct
     const bool is_64bit = instruction.operand_width == 64;
     const bool dst_is_rcx = dst.getIdx() == rcx.getIdx();
     const bool src_is_reg = operands[1].type == ZYDIS_OPERAND_TYPE_REGISTER;
-    const bool control_is_rsp = operands[2].reg.value == ZYDIS_REGISTER_RSP ||
-                                operands[2].reg.value == ZYDIS_REGISTER_ESP;
+    const bool control_is_rsp =
+        operands[2].reg.value == ZYDIS_REGISTER_RSP || operands[2].reg.value == ZYDIS_REGISTER_ESP;
 
     const int dst_index = dst.getIdx();
     const int src_index = src_is_reg ? ZydisToXbyakRegisterOperand(operands[1]).getIdx() : -1;
@@ -869,8 +860,8 @@ static void GenerateBEXTR(void* address, const ZydisDecodedInstruction& instruct
     // not the destination, and use a separate scratch for the control value.
     // If the guest destination is ECX/RCX, calculate into a temporary and move
     // the finished result into the destination after the last CL use.
-    const std::array<Xbyak::Reg64, 15> candidates{
-        rax, rcx, rdx, rbx, rbp, rsi, rdi, r8, r9, r10, r11, r12, r13, r14, r15};
+    const std::array<Xbyak::Reg64, 15> candidates{rax, rcx, rdx, rbx, rbp, rsi, rdi, r8,
+                                                  r9,  r10, r11, r12, r13, r14, r15};
     const auto aliases_memory_address = [&](const Xbyak::Reg64& reg) {
         if (operands[1].type != ZYDIS_OPERAND_TYPE_MEMORY) {
             return false;
@@ -890,8 +881,7 @@ static void GenerateBEXTR(void* address, const ZydisDecodedInstruction& instruct
                index != src_index && !aliases_memory_address(reg);
     };
 
-    const auto control_scratch_it =
-        std::ranges::find_if(candidates, is_available_scratch);
+    const auto control_scratch_it = std::ranges::find_if(candidates, is_available_scratch);
     ASSERT_MSG(control_scratch_it != candidates.end(),
                "No scratch register available for BEXTR control");
     const Xbyak::Reg64 control_scratch = *control_scratch_it;
@@ -899,8 +889,8 @@ static void GenerateBEXTR(void* address, const ZydisDecodedInstruction& instruct
     Xbyak::Reg64 result = Xbyak::Reg64(dst.getIdx());
     Xbyak::Reg64 result_scratch;
     if (dst_is_rcx) {
-        const auto result_scratch_it = std::ranges::find_if(
-            candidates, [&](const Xbyak::Reg64& reg) {
+        const auto result_scratch_it =
+            std::ranges::find_if(candidates, [&](const Xbyak::Reg64& reg) {
                 return is_available_scratch(reg) && reg.getIdx() != control_scratch.getIdx();
             });
         ASSERT_MSG(result_scratch_it != candidates.end(),
@@ -950,8 +940,7 @@ static void GenerateBEXTR(void* address, const ZydisDecodedInstruction& instruct
         }
     } else {
         ZydisDecodedOperand source = operands[1];
-        if (source.mem.base == ZYDIS_REGISTER_RSP ||
-            source.mem.base == ZYDIS_REGISTER_ESP) {
+        if (source.mem.base == ZYDIS_REGISTER_RSP || source.mem.base == ZYDIS_REGISTER_ESP) {
             source.mem.disp.value += stack_adjustment;
             source.mem.disp.size = 32;
         }
@@ -1048,16 +1037,16 @@ static void GenerateANDN(void* address, const ZydisDecodedInstruction& instructi
     const auto src1 = ZydisToXbyakRegisterOperand(operands[1]);
     const bool is_64bit = instruction.operand_width == 64;
     const bool src2_is_reg = operands[2].type == ZYDIS_OPERAND_TYPE_REGISTER;
-    const bool src1_is_rsp = operands[1].reg.value == ZYDIS_REGISTER_RSP ||
-                             operands[1].reg.value == ZYDIS_REGISTER_ESP;
+    const bool src1_is_rsp =
+        operands[1].reg.value == ZYDIS_REGISTER_RSP || operands[1].reg.value == ZYDIS_REGISTER_ESP;
     const int dst_index = dst.getIdx();
     const int src1_index = src1.getIdx();
     const int src2_index = src2_is_reg ? ZydisToXbyakRegisterOperand(operands[2]).getIdx() : -1;
 
     // Use a temporary that aliases neither data operand nor any register used
     // to form a memory source address. The temporary is saved on the stack.
-    const std::array<Xbyak::Reg64, 15> candidates{
-        rax, rcx, rdx, rbx, rbp, rsi, rdi, r8, r9, r10, r11, r12, r13, r14, r15};
+    const std::array<Xbyak::Reg64, 15> candidates{rax, rcx, rdx, rbx, rbp, rsi, rdi, r8,
+                                                  r9,  r10, r11, r12, r13, r14, r15};
     const auto scratch_it = std::ranges::find_if(candidates, [&](const Xbyak::Reg64& reg) {
         const int index = reg.getIdx();
         if (index == dst_index || index == src1_index || index == src2_index) {
@@ -1165,10 +1154,9 @@ static bool FilterNoMOVBE(const ZydisDecodedOperand* operands) {
     }
 
     const auto& reg_operand = load ? operands[0] : operands[1];
-    if (!is_gpr(reg_operand.reg.value) ||
-        (load && (reg_operand.reg.value == ZYDIS_REGISTER_SP ||
-                  reg_operand.reg.value == ZYDIS_REGISTER_ESP ||
-                  reg_operand.reg.value == ZYDIS_REGISTER_RSP))) {
+    if (!is_gpr(reg_operand.reg.value) || (load && (reg_operand.reg.value == ZYDIS_REGISTER_SP ||
+                                                    reg_operand.reg.value == ZYDIS_REGISTER_ESP ||
+                                                    reg_operand.reg.value == ZYDIS_REGISTER_RSP))) {
         // A load into SP/ESP/RSP cannot be safely committed until after the
         // temporary host stack frame has been removed. Store sources are safe
         // because GenerateMOVBE snapshots the original stack pointer first.
@@ -1204,8 +1192,8 @@ static void GenerateMOVBE(void* address, const ZydisDecodedInstruction& instruct
         return static_cast<int>(reg - ZYDIS_REGISTER_RAX);
     };
     const int reg_index = register_index(reg_operand.reg.value);
-    const std::array<Xbyak::Reg64, 15> candidates{
-        rax, rcx, rdx, rbx, rbp, rsi, rdi, r8, r9, r10, r11, r12, r13, r14, r15};
+    const std::array<Xbyak::Reg64, 15> candidates{rax, rcx, rdx, rbx, rbp, rsi, rdi, r8,
+                                                  r9,  r10, r11, r12, r13, r14, r15};
     const auto scratch_it = std::ranges::find_if(candidates, [&](const Xbyak::Reg64& reg) {
         const int index = reg.getIdx();
         if (index == reg_index) {
