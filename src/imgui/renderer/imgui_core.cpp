@@ -22,6 +22,7 @@
 #include "sdl_window.h"
 #include "texture_manager.h"
 #include "video_core/renderer_vulkan/vk_presenter.h"
+#include "video_core/renderer_vulkan/vk_platform.h"
 
 static void CheckVkResult(const vk::Result err) {
     LOG_ERROR(ImGui, "Vulkan error {}", vk::to_string(err));
@@ -254,7 +255,7 @@ ImGuiID NewFrame(bool is_reusing_frame) {
 }
 
 void Render(const vk::CommandBuffer& cmdbuf, const vk::ImageView& image_view,
-            const vk::Extent2D& extent) {
+            const vk::Extent2D& extent, u32 api_version) {
     ImGui::Render();
     ImDrawData* draw_data = GetDrawData();
     // Font atlas uploads are recorded ahead of the render pass that samples them.
@@ -285,9 +286,9 @@ void Render(const vk::CommandBuffer& cmdbuf, const vk::ImageView& image_view,
     render_info.layerCount = 1;
     render_info.colorAttachmentCount = 1;
     render_info.pColorAttachments = color_attachments;
-    cmdbuf.beginRendering(render_info);
+    Vulkan::CmdBeginRendering(cmdbuf, render_info, api_version);
     Vulkan::RenderDrawData(*draw_data, cmdbuf);
-    cmdbuf.endRendering();
+    Vulkan::CmdEndRendering(cmdbuf, api_version);
     if (EmulatorSettings.IsVkHostMarkersEnabled()) {
         cmdbuf.endDebugUtilsLabelEXT();
     }
