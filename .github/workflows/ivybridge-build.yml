@@ -5,6 +5,8 @@
 name: shadPS4 Vulkan 1.2 - Ivy Bridge Build
 
 on:
+  push:
+    branches: [ivybridge-vulkan12]
   workflow_dispatch:
 
 permissions:
