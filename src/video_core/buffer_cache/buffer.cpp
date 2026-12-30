@@ -82,7 +82,7 @@ void UniqueBuffer::Destroy() {
 }
 
 void UniqueBuffer::Create(vk::BufferCreateInfo& buffer_ci, MemoryType mem_type,
-                          VmaAllocationInfo* out_alloc_info) {
+                          VmaAllocationInfo* out_alloc_info, bool allow_host_fallback) {
     const bool with_bda = bool(buffer_ci.usage & vk::BufferUsageFlagBits::eShaderDeviceAddress);
     if (mem_type != MemoryType::Sparse) {
         const VmaAllocationCreateFlags bda_flag =
@@ -108,8 +108,21 @@ void UniqueBuffer::Create(vk::BufferCreateInfo& buffer_ci, MemoryType mem_type,
             result = vmaCreateBuffer(allocator, &buffer_ci_unsafe, &alloc_ci, &unsafe_buffer,
                                      &allocation, out_alloc_info);
         }
-        ASSERT_MSG(result == VK_SUCCESS, "Failed allocating buffer with error {}",
-                   vk::to_string(vk::Result{result}));
+        if (result == VK_ERROR_OUT_OF_DEVICE_MEMORY && allow_host_fallback &&
+            (mem_type == MemoryType::DeviceLocal || mem_type == MemoryType::Stream)) {
+            // Integrated GPUs share system memory with the CPU. If the preferred device-local
+            // heap is exhausted, retry with host-visible memory rather than aborting immediately.
+            alloc_ci.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
+            alloc_ci.requiredFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
+            alloc_ci.preferredFlags |= VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+            LOG_WARNING(Render_Vulkan,
+                        "Retrying {} buffer allocation ({} bytes) in host-visible memory.",
+                        BufferTypeName(mem_type), buffer_ci.size);
+            result = vmaCreateBuffer(allocator, &buffer_ci_unsafe, &alloc_ci, &unsafe_buffer,
+                                     &allocation, out_alloc_info);
+        }
+        ASSERT_MSG(result == VK_SUCCESS, "Failed allocating {} buffer of size {} bytes: {}",
+                   BufferTypeName(mem_type), buffer_ci.size, vk::to_string(vk::Result{result}));
         buffer = vk::Buffer{unsafe_buffer};
     } else {
         buffer_ci.flags |=
@@ -145,7 +158,7 @@ Buffer::Buffer(const Vulkan::Instance& instance, VAddr cpu_addr_, u64 size_bytes
         .sharingMode = vk::SharingMode::eExclusive,
     };
     VmaAllocationInfo alloc_info{};
-    buffer.Create(buffer_ci, mem_type, &alloc_info);
+    buffer.Create(buffer_ci, mem_type, &alloc_info, instance.IsHostMemoryDevice());
 
     const auto device = instance.GetDevice();
     if (!debug_name.empty()) {
