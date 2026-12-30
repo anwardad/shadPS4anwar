@@ -88,7 +88,12 @@ TextureCache::TextureCache(const Vulkan::Instance& instance_, Vulkan::Scheduler&
     critical_gc_memory = static_cast<u64>(
         std::max<s64>(std::min(device_local_memory - min_vacancy_critical, min_spacing_critical),
                       min_critical_floor));
-    trigger_gc_memory = static_cast<u64>((device_local_memory - mem_threshold) / 2);
+    // On GPUs below the 8 GiB target, trigger collection at 25% of the usable
+    // budget instead of leaving the trigger at zero (which would run GC every call).
+    trigger_gc_memory = static_cast<u64>(
+        device_local_memory > TARGET_GC_THRESHOLD
+            ? (device_local_memory - TARGET_GC_THRESHOLD) / 2
+            : device_local_memory / 4);
 }
 
 TextureCache::~TextureCache() = default;
