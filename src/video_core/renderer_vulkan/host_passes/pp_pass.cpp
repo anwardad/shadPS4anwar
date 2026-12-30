@@ -270,10 +270,12 @@ void PostProcessingPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
         .subresourceRange = simple_subresource,
     };
 
-    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
-        .imageMemoryBarrierCount = 1,
-        .pImageMemoryBarriers = &post_barrier,
-    }, api_version);
+    CmdPipelineBarrier2(cmdbuf,
+                        vk::DependencyInfo{
+                            .imageMemoryBarrierCount = 1,
+                            .pImageMemoryBarriers = &post_barrier,
+                        },
+                        api_version);
 
     if (EmulatorSettings.IsVkHostMarkersEnabled()) {
         cmdbuf.endDebugUtilsLabelEXT();
