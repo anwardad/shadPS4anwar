@@ -142,11 +142,13 @@ void FaultManager::ProcessFaultBuffer() {
     }};
     scheduler.EndRendering();
     const auto cmdbuf = scheduler.CommandBuffer();
-    Vulkan::CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
-        .dependencyFlags = vk::DependencyFlagBits::eByRegion,
-        .bufferMemoryBarrierCount = 1,
-        .pBufferMemoryBarriers = &pre_barrier,
-    }, scheduler.ApiVersion());
+    Vulkan::CmdPipelineBarrier2(cmdbuf,
+                                vk::DependencyInfo{
+                                    .dependencyFlags = vk::DependencyFlagBits::eByRegion,
+                                    .bufferMemoryBarrierCount = 1,
+                                    .pBufferMemoryBarriers = &pre_barrier,
+                                },
+                                scheduler.ApiVersion());
     cmdbuf.bindPipeline(vk::PipelineBindPoint::eCompute, *fault_process_pipeline);
     cmdbuf.pushDescriptorSetKHR(vk::PipelineBindPoint::eCompute, *fault_process_pipeline_layout, 0,
                                 writes);
@@ -155,11 +157,13 @@ void FaultManager::ProcessFaultBuffer() {
     const u32 num_workgroups = Common::DivCeil(num_threads, 64u);
     cmdbuf.dispatch(num_workgroups, 1, 1);
 
-    Vulkan::CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
-        .dependencyFlags = vk::DependencyFlagBits::eByRegion,
-        .bufferMemoryBarrierCount = 1,
-        .pBufferMemoryBarriers = &post_barrier,
-    }, scheduler.ApiVersion());
+    Vulkan::CmdPipelineBarrier2(cmdbuf,
+                                vk::DependencyInfo{
+                                    .dependencyFlags = vk::DependencyFlagBits::eByRegion,
+                                    .bufferMemoryBarrierCount = 1,
+                                    .pBufferMemoryBarriers = &post_barrier,
+                                },
+                                scheduler.ApiVersion());
 
     scheduler.DeferOperation([this, mapped, area = current_area] {
         fault_ranges.Clear();
