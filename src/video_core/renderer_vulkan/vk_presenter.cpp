@@ -633,10 +633,12 @@ Frame* Presenter::PrepareLastFrame() {
                                 .image = frame->image,
                                 .subresourceRange{frame_subresources}};
 
-    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
-        .imageMemoryBarrierCount = 1,
-        .pImageMemoryBarriers = &pre_barrier,
-    }, instance.ApiVersion());
+    CmdPipelineBarrier2(cmdbuf,
+                        vk::DependencyInfo{
+                            .imageMemoryBarrierCount = 1,
+                            .pImageMemoryBarriers = &pre_barrier,
+                        },
+                        instance.ApiVersion());
 
     // Flush frame creation commands.
     frame->ready_semaphore = scheduler.GetWorkSemaphore()->Handle();
@@ -692,10 +694,12 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
 
     draw_scheduler.EndRendering();
     const auto cmdbuf = draw_scheduler.CommandBuffer();
-    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
-        .imageMemoryBarrierCount = 1,
-        .pImageMemoryBarriers = &pre_barrier,
-    }, instance.ApiVersion());
+    CmdPipelineBarrier2(cmdbuf,
+                        vk::DependencyInfo{
+                            .imageMemoryBarrierCount = 1,
+                            .pImageMemoryBarriers = &pre_barrier,
+                        },
+                        instance.ApiVersion());
 
     VideoCore::ImageViewInfo view_info{};
     view_info.format = GetFrameViewFormat(attribute.attrib.pixel_format);
@@ -819,18 +823,22 @@ Frame* Presenter::PrepareBlankFrame(bool present_thread) {
         .pColorAttachments = &attachment,
     };
 
-    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
-        .imageMemoryBarrierCount = 1,
-        .pImageMemoryBarriers = &pre_barrier,
-    }, instance.ApiVersion());
+    CmdPipelineBarrier2(cmdbuf,
+                        vk::DependencyInfo{
+                            .imageMemoryBarrierCount = 1,
+                            .pImageMemoryBarriers = &pre_barrier,
+                        },
+                        instance.ApiVersion());
 
     CmdBeginRendering(cmdbuf, rendering_info, instance.ApiVersion());
     CmdEndRendering(cmdbuf, instance.ApiVersion());
 
-    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
-        .imageMemoryBarrierCount = 1,
-        .pImageMemoryBarriers = &post_barrier,
-    }, instance.ApiVersion());
+    CmdPipelineBarrier2(cmdbuf,
+                        vk::DependencyInfo{
+                            .imageMemoryBarrierCount = 1,
+                            .pImageMemoryBarriers = &post_barrier,
+                        },
+                        instance.ApiVersion());
 
     // Flush frame creation commands.
     frame->ready_semaphore = scheduler.GetWorkSemaphore()->Handle();
