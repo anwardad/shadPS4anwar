@@ -102,51 +102,12 @@ jobs:
       - name: Verify Ivy Bridge target
         run: |
           grep -m 1 -- '-march=ivybridge' build/build.ninja
+
           grep -m 1 -- '-mno-avx2' build/build.ninja
           grep -m 1 -- '-mno-bmi2' build/build.ninja
 
-          grep -E '^SDL_AVX2:BOOL=OFF
-
-      # 8. Compile
-      - name: Build shadPS4
-        run: |
-          cmake --build build --parallel 2
-
-      # 9. Verify executable
-      - name: Inspect executable
-        run: |
-          file build/shadps4
-          ls -lh build/shadps4
-
-      # 10. Upload compiled binary
-      - name: Upload shadPS4 artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: shadPS4-linux-vulkan12-ivybridge
-          path: build/shadps4
-          if-no-files-found: error
- build/CMakeCache.txt
-          grep -E '^SDL_AVX512F:BOOL=OFF
-
-      # 8. Compile
-      - name: Build shadPS4
-        run: |
-          cmake --build build --parallel 2
-
-      # 9. Verify executable
-      - name: Inspect executable
-        run: |
-          file build/shadps4
-          ls -lh build/shadps4
-
-      # 10. Upload compiled binary
-      - name: Upload shadPS4 artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: shadPS4-linux-vulkan12-ivybridge
-          path: build/shadps4
-          if-no-files-found: error
- build/CMakeCache.txt
+          grep -E '^SDL_AVX2:BOOL=OFF$' build/CMakeCache.txt
+          grep -E '^SDL_AVX512F:BOOL=OFF$' build/CMakeCache.txt
 
       # 8. Compile
       - name: Build shadPS4
