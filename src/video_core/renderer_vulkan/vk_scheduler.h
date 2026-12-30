@@ -410,6 +410,9 @@ public:
         return sessions.back().primary;
     }
 
+    /// Returns the Vulkan API version used by this scheduler's device.
+    u32 ApiVersion() const;
+
     /// Returns the current command buffer tick.
     [[nodiscard]] u64 CurrentTick() const noexcept {
         return work_semaphore.CurrentTick();
