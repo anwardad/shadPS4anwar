@@ -286,9 +286,9 @@ void Render(const vk::CommandBuffer& cmdbuf, const vk::ImageView& image_view,
     render_info.layerCount = 1;
     render_info.colorAttachmentCount = 1;
     render_info.pColorAttachments = color_attachments;
-    Vulkan::CmdBeginRendering(cmdbuf, render_info, api_version);
+    ::Vulkan::CmdBeginRendering(cmdbuf, render_info, api_version);
     Vulkan::RenderDrawData(*draw_data, cmdbuf);
-    Vulkan::CmdEndRendering(cmdbuf, api_version);
+    ::Vulkan::CmdEndRendering(cmdbuf, api_version);
     if (EmulatorSettings.IsVkHostMarkersEnabled()) {
         cmdbuf.endDebugUtilsLabelEXT();
     }
