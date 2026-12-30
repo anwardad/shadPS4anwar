@@ -856,9 +856,10 @@ void Instance::CollectPhysicalMemoryInfo() {
 
     // heapBudget is the total process budget and already includes heapUsage.
     // Keep the full budget as the ceiling used by the texture-cache collector; subtracting
-    // heapUsage here would count current allocations twice when compared with GetDeviceMemoryUsage().
-    // Reserve a small part of shared-memory heaps for the OS and other applications without
-    // imposing a 2 GiB minimum that can exceed the actual budget of older integrated GPUs.
+    // heapUsage here would count current allocations twice when compared with
+    // GetDeviceMemoryUsage(). Reserve a small part of shared-memory heaps for the OS and other
+    // applications without imposing a 2 GiB minimum that can exceed the actual budget of older
+    // integrated GPUs.
     if (IsHostMemoryDevice()) {
         const u64 system_memory = std::min<u64>(reported_budget / 8, 512_MB);
         total_memory_budget = reported_budget - system_memory;
