@@ -295,6 +295,10 @@ public:
         return shader_clock && shader_clock_features.shaderSubgroupClock;
     }
 
+    bool IsShaderDemoteToHelperInvocationSupported() const {
+        return shader_demote_to_helper_invocation;
+    }
+
     /// Returns the vendor ID of the physical device
     u32 GetVendorID() const {
         return properties.vendorID;
@@ -574,6 +578,7 @@ private:
     bool image_2d_view_of_3d{};
     bool image_view_min_lod{};
     bool shader_clock{};
+    bool shader_demote_to_helper_invocation{};
     bool supports_memory_budget{};
     bool supports_block_texel_view{};
     u64 total_memory_budget{};
