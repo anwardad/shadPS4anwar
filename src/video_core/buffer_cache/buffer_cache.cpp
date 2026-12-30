@@ -79,12 +79,11 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
     const u64 max_buffer_size = instance.MaxBufferSize();
     ASSERT_MSG(max_buffer_size >= 2 * MIN_BLOCK_SIZE,
                "Vulkan maxBufferSize {} is too small for buffer-cache arenas", max_buffer_size);
-    const u64 max_arena_size =
-        std::min<u64>(u64{1} << MAX_ARENA_PAGE_BITS, max_buffer_size / 2);
+    const u64 max_arena_size = std::min<u64>(u64{1} << MAX_ARENA_PAGE_BITS, max_buffer_size / 2);
     arena_page_bits = static_cast<u32>(std::bit_width(std::bit_floor(max_arena_size)) - 1);
     arena_page_size = u64{1} << arena_page_bits;
-    ASSERT_MSG(arena_page_size >= MIN_BLOCK_SIZE,
-               "Buffer-cache arena page size {} is too small", arena_page_size);
+    ASSERT_MSG(arena_page_size >= MIN_BLOCK_SIZE, "Buffer-cache arena page size {} is too small",
+               arena_page_size);
     address_space.resize(u64{1} << (ADDRESS_SPACE_BITS - arena_page_bits));
     LOG_INFO(Render_Vulkan, "Buffer-cache arena page size={} MiB, maxBufferSize={} MiB",
              arena_page_size / 1_MB, max_buffer_size / 1_MB);
@@ -116,8 +115,8 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
     // The BDA lookup table is only used by shaders with buffer-device-address support.
     // Avoid reserving a potentially large table on older GPUs without that feature.
     const u64 bda_pagetable_size = instance.IsBufferDeviceAddressSupported()
-                                      ? virtual_block_count * sizeof(vk::DeviceAddress)
-                                      : sizeof(vk::DeviceAddress);
+                                       ? virtual_block_count * sizeof(vk::DeviceAddress)
+                                       : sizeof(vk::DeviceAddress);
     fault_manager = std::make_unique<FaultManager>(instance, scheduler, *this, block_shift,
                                                    virtual_block_count);
     bda_pagetable_buffer = std::make_unique<Buffer>(
