@@ -309,6 +309,16 @@ bool Instance::CreateDevice() {
                 maintenance4_features.get<vk::PhysicalDeviceMaintenance4FeaturesKHR>().maintenance4;
         }
     }
+
+    shader_demote_to_helper_invocation = vk13_features.shaderDemoteToHelperInvocation;
+    if (properties.apiVersion < VK_API_VERSION_1_3 &&
+        supports_extension(VK_EXT_SHADER_DEMOTE_TO_HELPER_INVOCATION_EXTENSION_NAME)) {
+        const auto demote_features = physical_device.getFeatures2<
+            vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceShaderDemoteToHelperInvocationFeaturesEXT>();
+        shader_demote_to_helper_invocation =
+            demote_features.get<vk::PhysicalDeviceShaderDemoteToHelperInvocationFeaturesEXT>()
+                .shaderDemoteToHelperInvocation;
+    }
     LOG_INFO(Render_Vulkan, "Physical device subgroup size {}", vk11_props.subgroupSize);
 
     if (available_extensions.empty()) {
@@ -354,6 +364,11 @@ bool Instance::CreateDevice() {
                    "Vulkan 1.2 device lacks VK_KHR_synchronization2 with synchronization2");
         ASSERT_MSG(add_extension(VK_KHR_MAINTENANCE_4_EXTENSION_NAME) && vk13_features.maintenance4,
                    "Vulkan 1.2 device lacks VK_KHR_maintenance4 with maintenance4");
+    }
+    if (properties.apiVersion < VK_API_VERSION_1_3 && shader_demote_to_helper_invocation) {
+        ASSERT_MSG(add_extension(VK_EXT_SHADER_DEMOTE_TO_HELPER_INVOCATION_EXTENSION_NAME),
+                   "Required Vulkan extension unavailable: {}",
+                   VK_EXT_SHADER_DEMOTE_TO_HELPER_INVOCATION_EXTENSION_NAME);
     }
 
     const auto robustness2_features = feature_chain.get<vk::PhysicalDeviceRobustness2FeaturesEXT>();
@@ -652,13 +667,21 @@ bool Instance::CreateDevice() {
     vk::PhysicalDeviceMaintenance4FeaturesKHR maintenance4_device_features{
         .maintenance4 = vk13_features.maintenance4,
     };
+    vk::PhysicalDeviceShaderDemoteToHelperInvocationFeaturesEXT demote_device_features{
+        .shaderDemoteToHelperInvocation = shader_demote_to_helper_invocation,
+    };
     void* next_device_feature = device_chain.get<vk::PhysicalDeviceFeatures2>().pNext;
     if (properties.apiVersion >= VK_API_VERSION_1_3) {
         vulkan13_device_features.pNext = next_device_feature;
         device_chain.get<vk::PhysicalDeviceFeatures2>().pNext = &vulkan13_device_features;
     } else {
         maintenance4_device_features.pNext = next_device_feature;
-        synchronization2_device_features.pNext = &maintenance4_device_features;
+        if (shader_demote_to_helper_invocation) {
+            demote_device_features.pNext = &maintenance4_device_features;
+            synchronization2_device_features.pNext = &demote_device_features;
+        } else {
+            synchronization2_device_features.pNext = &maintenance4_device_features;
+        }
         dynamic_rendering_device_features.pNext = &synchronization2_device_features;
         device_chain.get<vk::PhysicalDeviceFeatures2>().pNext = &dynamic_rendering_device_features;
     }
