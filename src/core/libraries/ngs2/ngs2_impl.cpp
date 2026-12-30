@@ -202,7 +202,7 @@ s32 ReadSystemOption(const OrbisNgs2SystemOption* option, OrbisNgs2SystemOption&
 }
 
 s32 ReadRackOption(u32 rackId, const OrbisNgs2RackOption* option, RackConfig& result,
-                  const char* caller) {
+                   const char* caller) {
     result = {};
     const auto id = static_cast<RackId>(rackId);
     result.id = id;
