@@ -20,7 +20,7 @@ public:
     void Create(vk::Device device, VmaAllocator allocator, u32 num_images);
 
     vk::ImageView Render(vk::CommandBuffer cmdbuf, vk::ImageView input, vk::Extent2D input_size,
-                         vk::Extent2D output_size, Settings settings, bool hdr);
+                         vk::Extent2D output_size, Settings settings, bool hdr, u32 api_version);
 
 private:
     struct Img {
