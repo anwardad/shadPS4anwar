@@ -51,8 +51,7 @@ jobs:
 
       - name: Verify SDL ISA options
         run: |
-          grep -E '^SDL_AVX2:BOOL=OFF
-        run: |
+          grep -E '^SDL_AVX2:BOOL=OFF        run: |
           python3 - <<'PY'
           import json
           import re
@@ -114,8 +113,7 @@ jobs:
             build/compile_commands.json
           if-no-files-found: error
  build/CMakeCache.txt
-          grep -E '^SDL_AVX512F:BOOL=OFF
-        run: |
+          grep -E '^SDL_AVX512F:BOOL=OFF        run: |
           python3 - <<'PY'
           import json
           import re
