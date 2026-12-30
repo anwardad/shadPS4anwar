@@ -501,7 +501,7 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
             Backing backing;
             backing.start = range.start;
             backing.end = range.end;
-            backing.memory = {};
+            backing.memory = nullptr;
             backing.offset = range.start;
             resident_ranges.Add(backing);
             LOG_INFO(Render, "Making dense range start={}, end={} available", backing.start,
