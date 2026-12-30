@@ -141,7 +141,7 @@ void UniqueBuffer::Create(vk::BufferCreateInfo& buffer_ci, MemoryType mem_type,
 }
 
 vk::BufferUsageFlags SupportedUsage(const Vulkan::Instance& instance, vk::BufferUsageFlags usage) {
-    if (!instance.IsBufferDeviceAddressSupported()) {
+    if (!instance.IsDirectMemoryAccessSupported()) {
         usage &= ~vk::BufferUsageFlagBits::eShaderDeviceAddress;
     }
     return usage;

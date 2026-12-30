@@ -74,7 +74,7 @@ public:
 
     /// Retrieves the fault buffer.
     [[nodiscard]] Buffer* GetFaultBuffer() noexcept {
-        return fault_manager->GetFaultBuffer();
+        return fault_manager ? fault_manager->GetFaultBuffer() : dummy_fault_buffer.get();
     }
 
     /// Retrieves the stream buffer.
@@ -164,7 +164,9 @@ private:
     RangeSet gpu_modified_ranges;
 
     std::unique_ptr<FaultManager> fault_manager;
+    std::unique_ptr<Buffer> dummy_fault_buffer;
     std::unique_ptr<Buffer> bda_pagetable_buffer;
+    bool sparse_buffer_binding{};
     bool fault_process_pending{};
 
     std::vector<const Buffer*> address_space;

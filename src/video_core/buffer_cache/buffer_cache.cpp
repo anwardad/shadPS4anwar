@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <magic_enum/magic_enum.hpp>
 #include <xxhash.h>
@@ -76,21 +77,31 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
       stream_buffer{instance, scheduler, MemoryType::Stream, STREAM_BUFFER_SIZE},
       gds_buffer{instance, 0, GDS_BUFFER_SIZE, MemoryType::Stream, "GDS Buffer"},
       memory_semaphore{instance} {
+    sparse_buffer_binding = instance.IsSparseBufferBindingSupported();
     const u64 max_buffer_size = instance.MaxBufferSize();
     ASSERT_MSG(max_buffer_size >= 2 * MIN_BLOCK_SIZE,
                "Vulkan maxBufferSize {} is too small for buffer-cache arenas", max_buffer_size);
-    const u64 max_arena_size = std::min<u64>(u64{1} << MAX_ARENA_PAGE_BITS, max_buffer_size / 2);
+    // Dense arenas avoid unsupported sparse binding on legacy GPUs. Keep them smaller so unused
+    // guest virtual pages do not consume excessive shared memory.
+    const u32 max_page_bits = sparse_buffer_binding ? MAX_ARENA_PAGE_BITS : 24;
+    const u64 max_arena_size = std::min<u64>(u64{1} << max_page_bits, max_buffer_size / 2);
     arena_page_bits = static_cast<u32>(std::bit_width(std::bit_floor(max_arena_size)) - 1);
     arena_page_size = u64{1} << arena_page_bits;
     ASSERT_MSG(arena_page_size >= MIN_BLOCK_SIZE, "Buffer-cache arena page size {} is too small",
                arena_page_size);
     address_space.resize(u64{1} << (ADDRESS_SPACE_BITS - arena_page_bits));
-    LOG_INFO(Render_Vulkan, "Buffer-cache arena page size={} MiB, maxBufferSize={} MiB",
-             arena_page_size / 1_MB, max_buffer_size / 1_MB);
+    LOG_INFO(Render_Vulkan,
+             "Buffer-cache mode={}, arena page size={} MiB, maxBufferSize={} MiB",
+             sparse_buffer_binding ? "sparse" : "dense", arena_page_size / 1_MB,
+             max_buffer_size / 1_MB);
 
+    vk::BufferCreateFlags probe_flags{};
+    if (sparse_buffer_binding) {
+        probe_flags = vk::BufferCreateFlagBits::eSparseBinding |
+                      vk::BufferCreateFlagBits::eSparseResidency;
+    }
     const vk::BufferCreateInfo probe_ci = {
-        .flags =
-            vk::BufferCreateFlagBits::eSparseBinding | vk::BufferCreateFlagBits::eSparseResidency,
+        .flags = probe_flags,
         .size = arena_page_size,
         .usage = SupportedUsage(instance, ARENA_USAGE),
         .sharingMode = vk::SharingMode::eExclusive,
@@ -114,11 +125,18 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
     const u64 virtual_block_count = u64{1} << (ADDRESS_SPACE_BITS - block_shift);
     // The BDA lookup table is only used by shaders with buffer-device-address support.
     // Avoid reserving a potentially large table on older GPUs without that feature.
-    const u64 bda_pagetable_size = instance.IsBufferDeviceAddressSupported()
+    const bool direct_memory_access = instance.IsDirectMemoryAccessSupported();
+    const u64 bda_pagetable_size = direct_memory_access
                                        ? virtual_block_count * sizeof(vk::DeviceAddress)
                                        : sizeof(vk::DeviceAddress);
-    fault_manager = std::make_unique<FaultManager>(instance, scheduler, *this, block_shift,
-                                                   virtual_block_count);
+    if (direct_memory_access) {
+        fault_manager = std::make_unique<FaultManager>(instance, scheduler, *this, block_shift,
+                                                       virtual_block_count);
+    } else {
+        // The shader declares these descriptors even when its BDA path is disabled.
+        dummy_fault_buffer = std::make_unique<Buffer>(
+            instance, 0, sizeof(u32), MemoryType::DeviceLocal, "Dummy Fault Buffer");
+    }
     bda_pagetable_buffer = std::make_unique<Buffer>(
         instance, 0, bda_pagetable_size, MemoryType::DeviceLocal, "BDA Page Table Buffer");
     runtime.FillBuffer(bda_pagetable_buffer.get(), 0u, bda_pagetable_size, 0u);
@@ -132,7 +150,7 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
 BufferCache::~BufferCache() = default;
 
 void BufferCache::TickFrame() {
-    if (std::exchange(fault_process_pending, false)) {
+    if (fault_manager && std::exchange(fault_process_pending, false)) {
         fault_manager->ProcessFaultBuffer();
     }
 }
@@ -335,7 +353,7 @@ void BufferCache::ReadEdgeImagePages(const Image& image) {
 }
 
 void BufferCache::SynchronizeDmaBuffers() {
-    fault_process_pending = true;
+    fault_process_pending = fault_manager != nullptr;
     for (const auto& range : resident_ranges) {
         const u64 page = range.start >> blocks_per_arena_page_shift;
         const VAddr device_addr = range.start << block_shift;
@@ -358,7 +376,9 @@ const Buffer* BufferCache::GetArena(u64 first_block, u64 last_block) {
             const u64 num_pages = last_page - first_page + 1;
             const auto* new_arena =
                 &arenas.emplace_back(instance, base_block << block_shift,
-                                     num_pages << arena_page_bits, MemoryType::Sparse);
+                                     num_pages << arena_page_bits,
+                                     sparse_buffer_binding ? MemoryType::Sparse
+                                                           : MemoryType::DeviceLocal);
             address_space[first_page] = new_arena;
             address_space[last_page] = new_arena;
         }
@@ -374,18 +394,36 @@ const Buffer* BufferCache::GetArena(u64 first_block, u64 last_block) {
     const u64 base_block = first_addr >> block_shift;
     const u64 total_size = first_size + last_size;
     const u64 end_block = (first_addr + total_size) >> block_shift;
-    auto* new_arena = &arenas.emplace_back(instance, first_addr, total_size, MemoryType::Sparse);
-    auto* bind = BindsForArena(new_arena);
-    resident_ranges.ForEachInRange(base_block, end_block, [&](const Backing& backing) {
-        const u64 start = std::max(base_block, backing.start);
-        const u64 end = std::min(end_block, backing.end);
-        bind->binds.push_back(vk::SparseMemoryBind{
-            .resourceOffset = (start - base_block) << block_shift,
-            .size = (end - start) << block_shift,
-            .memory = backing.memory,
-            .memoryOffset = (backing.offset + start - backing.start) << block_shift,
+    auto* new_arena =
+        &arenas.emplace_back(instance, first_addr, total_size,
+                             sparse_buffer_binding ? MemoryType::Sparse : MemoryType::DeviceLocal);
+    if (sparse_buffer_binding) {
+        auto* bind = BindsForArena(new_arena);
+        resident_ranges.ForEachInRange(base_block, end_block, [&](const Backing& backing) {
+            const u64 start = std::max(base_block, backing.start);
+            const u64 end = std::min(end_block, backing.end);
+            bind->binds.push_back(vk::SparseMemoryBind{
+                .resourceOffset = (start - base_block) << block_shift,
+                .size = (end - start) << block_shift,
+                .memory = backing.memory,
+                .memoryOffset = (backing.offset + start - backing.start) << block_shift,
+            });
         });
-    });
+    } else {
+        // Dense arenas own their memory outright. Preserve the contents of any previous arenas
+        // when two adjacent address-space pages are merged.
+        if (first_arena) {
+            const std::array copies{vk::BufferCopy{0, 0, first_size}};
+            runtime.CopyBuffer(first_arena, new_arena, copies);
+        }
+        if (last_arena) {
+            ASSERT_MSG(last_arena->cpu_addr == first_addr + first_size,
+                       "Dense buffer arenas are not contiguous: {:#x} then {:#x}",
+                       first_addr + first_size, last_arena->cpu_addr);
+            const std::array copies{vk::BufferCopy{0, first_size, last_size}};
+            runtime.CopyBuffer(last_arena, new_arena, copies);
+        }
+    }
 
     u64 base_page = first_addr >> arena_page_bits;
     for (u32 page = 0; page < (first_size >> arena_page_bits); ++page) {
@@ -410,7 +448,23 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
         return;
     }
 
-    const bool has_bda = instance.IsBufferDeviceAddressSupported();
+    if (!sparse_buffer_binding) {
+        // The whole dense arena is already backed by VMA. Track which guest pages have been
+        // initialized so uploads, readbacks and DMA synchronization keep the same semantics.
+        for (const auto& range : bind_ranges) {
+            Backing backing;
+            backing.start = range.start;
+            backing.end = range.end;
+            backing.memory = {};
+            backing.offset = range.start;
+            resident_ranges.Add(backing);
+            LOG_INFO(Render, "Making dense range start={}, end={} available", backing.start,
+                     backing.end);
+        }
+        return;
+    }
+
+    const bool has_bda = instance.IsDirectMemoryAccessSupported();
     const vk::MemoryAllocateFlagsInfo alloc_flags = {
         .flags = vk::MemoryAllocateFlagBits::eDeviceAddress,
     };
@@ -556,7 +610,7 @@ bool BufferCache::SynchronizeMemoryFromImage(const Buffer* arena, VAddr device_a
 }
 
 void BufferCache::SubmitPendingArenaBinds(Vulkan::SubmitInfo& info) {
-    if (pending_binds.empty()) {
+    if (!sparse_buffer_binding || pending_binds.empty()) {
         return;
     }
 

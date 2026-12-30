@@ -247,6 +247,16 @@ public:
         return vk12_features.bufferDeviceAddress;
     }
 
+    /// Returns true when sparse buffer binding and residency are both supported.
+    bool IsSparseBufferBindingSupported() const {
+        return features.sparseBinding && features.sparseResidencyBuffer;
+    }
+
+    /// Direct guest-memory access requires both BDA and sparse buffer residency.
+    bool IsDirectMemoryAccessSupported() const {
+        return IsBufferDeviceAddressSupported() && IsSparseBufferBindingSupported();
+    }
+
     /// Returns true if the subgroup size can be set to match guest subgroup size
     bool IsSubgroupSize64Supported() const {
         return vk13_features.subgroupSizeControl && vk13_props.maxSubgroupSize >= 64;
