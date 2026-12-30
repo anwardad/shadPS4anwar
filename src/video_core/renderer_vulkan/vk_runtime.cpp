@@ -429,11 +429,13 @@ void Runtime::CopyImageWithBuffer(VideoCore::Image* src, VideoCore::Image* dst,
         .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
         .dstAccessMask = vk::AccessFlagBits2::eTransferRead,
     };
-    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
-        .dependencyFlags = vk::DependencyFlagBits::eByRegion,
-        .memoryBarrierCount = 1u,
-        .pMemoryBarriers = &post_copy_barrier,
-    }, instance.ApiVersion());
+    CmdPipelineBarrier2(cmdbuf,
+                        vk::DependencyInfo{
+                            .dependencyFlags = vk::DependencyFlagBits::eByRegion,
+                            .memoryBarrierCount = 1u,
+                            .pMemoryBarriers = &post_copy_barrier,
+                        },
+                        instance.ApiVersion());
 
     for (auto& copy : buffer_copies) {
         copy.imageSubresource.aspectMask = dst->aspect_mask & ~vk::ImageAspectFlagBits::eStencil;
