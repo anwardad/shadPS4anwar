@@ -385,6 +385,52 @@ const Buffer* BufferCache::GetArena(u64 first_block, u64 last_block) {
         return address_space[first_page];
     }
 
+    if (!sparse_buffer_binding) {
+        // Dense buffers can only cover the pages required by this request. The sparse path may
+        // grow a virtually-backed arena indefinitely, but doing that with VMA allocations would
+        // exceed maxBufferSize and retain large amounts of shared memory.
+        const VAddr first_page_addr = first_page << arena_page_bits;
+        const u64 arena_count = last_page - first_page + 1;
+        const u64 dense_size = arena_count << arena_page_bits;
+        auto* new_arena = &arenas.emplace_back(instance, first_page_addr, dense_size,
+                                               MemoryType::DeviceLocal);
+
+        const auto copy_page = [&](const Buffer* src, u64 page, u64 dst_offset) {
+            if (!src) {
+                return;
+            }
+            const VAddr page_addr = page << arena_page_bits;
+            ASSERT_MSG(src->IsInBounds(page_addr, arena_page_size),
+                       "Dense arena {:#x}:{:#x} does not contain page {:#x}",
+                       src->cpu_addr, src->SizeBytes(), page_addr);
+            const std::array copies{vk::BufferCopy{
+                .srcOffset = page_addr - src->cpu_addr,
+                .dstOffset = dst_offset,
+                .size = arena_page_size,
+            }};
+            runtime.CopyBuffer(src, new_arena, copies);
+        };
+
+        copy_page(first_arena, first_page, 0);
+        copy_page(last_arena, last_page, arena_page_size);
+        address_space[first_page] = new_arena;
+        address_space[last_page] = new_arena;
+
+        // Old arenas may still be referenced by other pages or by commands in flight. Retire
+        // them only when no address-space page references them, and defer destruction until the
+        // copies and any previously recorded draws using those buffers have completed.
+        const auto retire_if_unreferenced = [&](const Buffer* old_arena) {
+            if (old_arena && std::ranges::find(address_space, old_arena) == address_space.end()) {
+                scheduler.DeferOperation([old_arena] {
+                    (void)Buffer{std::move(*const_cast<Buffer*>(old_arena))};
+                });
+            }
+        };
+        retire_if_unreferenced(first_arena);
+        retire_if_unreferenced(last_arena);
+        return new_arena;
+    }
+
     LOG_WARNING(Render, "Migrating arena");
 
     const u64 first_addr = first_arena ? first_arena->cpu_addr : (first_page << arena_page_bits);
