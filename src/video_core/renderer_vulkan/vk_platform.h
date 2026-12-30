@@ -80,12 +80,14 @@ void SetObjectName(vk::Device device, const HandleType& handle, const char* form
 }
 
 template <StringLiteral msg = "">
-static void Check(vk::Result r, const std::source_location& location = std::source_location::current()) {
+static void Check(vk::Result r,
+                  const std::source_location& location = std::source_location::current()) {
     if constexpr (msg.len <= 1) {
-        ASSERT_MSG(r == vk::Result::eSuccess, "vk::Result={} at {}:{}", vk::to_string(r), location.file_name(), location.line());
-    } else {
-        ASSERT_MSG(r == vk::Result::eSuccess, "Failed to {}: vk::Result={} at {}:{}", msg.value, vk::to_string(r),
+        ASSERT_MSG(r == vk::Result::eSuccess, "vk::Result={} at {}:{}", vk::to_string(r),
                    location.file_name(), location.line());
+    } else {
+        ASSERT_MSG(r == vk::Result::eSuccess, "Failed to {}: vk::Result={} at {}:{}", msg.value,
+                   vk::to_string(r), location.file_name(), location.line());
     }
 }
 
@@ -93,10 +95,11 @@ template <StringLiteral msg = "", typename T>
 static T Check(vk::ResultValue<T> r,
                const std::source_location& location = std::source_location::current()) {
     if constexpr (msg.len <= 1) {
-        ASSERT_MSG(r.result == vk::Result::eSuccess, "vk::Result={} at {}:{}", vk::to_string(r.result), location.file_name(), location.line());
-    } else {
-        ASSERT_MSG(r.result == vk::Result::eSuccess, "Failed to {}: vk::Result={} at {}:{}", msg.value, vk::to_string(r.result),
+        ASSERT_MSG(r.result == vk::Result::eSuccess, "vk::Result={} at {}:{}", vk::to_string(r.result),
                    location.file_name(), location.line());
+    } else {
+        ASSERT_MSG(r.result == vk::Result::eSuccess, "Failed to {}: vk::Result={} at {}:{}", msg.value,
+                   vk::to_string(r.result), location.file_name(), location.line());
     }
     return std::move(r.value);
 }
