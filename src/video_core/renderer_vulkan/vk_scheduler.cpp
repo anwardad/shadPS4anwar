@@ -80,7 +80,7 @@ void Scheduler::BeginRendering(const RenderState& new_state) {
         .pStencilAttachment = db.has_stencil ? &stencil_attachment : nullptr,
     };
 
-    CommandBuffer().beginRendering(rendering_info);
+    CmdBeginRendering(CommandBuffer(), rendering_info, instance.ApiVersion());
 }
 
 void Scheduler::EndRendering() {
@@ -88,7 +88,7 @@ void Scheduler::EndRendering() {
         return;
     }
     is_rendering = false;
-    CommandBuffer().endRendering();
+    CmdEndRendering(CommandBuffer(), instance.ApiVersion());
 }
 
 vk::CommandBuffer Scheduler::UploadCommandBuffer() {
