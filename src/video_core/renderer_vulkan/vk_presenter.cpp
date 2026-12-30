@@ -633,10 +633,10 @@ Frame* Presenter::PrepareLastFrame() {
                                 .image = frame->image,
                                 .subresourceRange{frame_subresources}};
 
-    cmdbuf.pipelineBarrier2(vk::DependencyInfo{
+    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
         .imageMemoryBarrierCount = 1,
         .pImageMemoryBarriers = &pre_barrier,
-    });
+    }, instance.ApiVersion());
 
     // Flush frame creation commands.
     frame->ready_semaphore = scheduler.GetWorkSemaphore()->Handle();
@@ -692,10 +692,10 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
 
     draw_scheduler.EndRendering();
     const auto cmdbuf = draw_scheduler.CommandBuffer();
-    cmdbuf.pipelineBarrier2(vk::DependencyInfo{
+    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
         .imageMemoryBarrierCount = 1,
         .pImageMemoryBarriers = &pre_barrier,
-    });
+    }, instance.ApiVersion());
 
     VideoCore::ImageViewInfo view_info{};
     view_info.format = GetFrameViewFormat(attribute.attrib.pixel_format);
@@ -741,13 +741,13 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
     runtime.FlushBarriers();
 
     image_view = fsr_pass.Render(cmdbuf, image_view, image_size, {frame->width, frame->height},
-                                 fsr_settings, frame->is_hdr);
+                                 fsr_settings, frame->is_hdr, instance.ApiVersion());
 
     // Vulkan has no sRGB variant of the 10-bit format, so an A2R10G10B10Srgb buffer reaches
     // the post process pass still sRGB encoded and has to be decoded there instead.
     pp_settings.srgb_input =
         attribute.attrib.pixel_format == Libraries::VideoOut::PixelFormat::A2R10G10B10Srgb;
-    pp_pass.Render(cmdbuf, image_view, image_size, *frame, pp_settings);
+    pp_pass.Render(cmdbuf, image_view, image_size, *frame, pp_settings, instance.ApiVersion());
 
     DebugState.game_resolution = {image_size.width, image_size.height};
     DebugState.output_resolution = {frame->width, frame->height};
@@ -819,18 +819,18 @@ Frame* Presenter::PrepareBlankFrame(bool present_thread) {
         .pColorAttachments = &attachment,
     };
 
-    cmdbuf.pipelineBarrier2(vk::DependencyInfo{
+    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
         .imageMemoryBarrierCount = 1,
         .pImageMemoryBarriers = &pre_barrier,
-    });
+    }, instance.ApiVersion());
 
-    cmdbuf.beginRendering(rendering_info);
-    cmdbuf.endRendering();
+    CmdBeginRendering(cmdbuf, rendering_info, instance.ApiVersion());
+    CmdEndRendering(cmdbuf, instance.ApiVersion());
 
-    cmdbuf.pipelineBarrier2(vk::DependencyInfo{
+    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
         .imageMemoryBarrierCount = 1,
         .pImageMemoryBarriers = &post_barrier,
-    });
+    }, instance.ApiVersion());
 
     // Flush frame creation commands.
     frame->ready_semaphore = scheduler.GetWorkSemaphore()->Handle();
