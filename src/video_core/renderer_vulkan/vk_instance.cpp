@@ -854,22 +854,18 @@ void Instance::CollectPhysicalMemoryInfo() {
              reported_budget / 1_MB, device_initial_usage / 1_MB, available_memory / 1_MB,
              host_memory_device ? "Yes" : "No");
 
-    if (properties.deviceType == vk::PhysicalDeviceType::eCpu) {
-        // CPU Vulkan devices such as llvmpipe use host RAM. The Vulkan memory
-        // budget already reports the memory remaining after current usage, so
-        // do not apply the integrated-GPU 8 GiB reserve or force a 2 GiB minimum:
-        // either would report more memory than is actually available on small
-        // systems and could prevent shadPS4 from reacting to memory pressure.
-        total_memory_budget = available_memory;
-    } else if (IsIntegrated()) {
-        // Preserve the existing safety reserve for integrated GPUs.
-        const s64 available_memory_signed = static_cast<s64>(available_memory);
-        total_memory_budget =
-            static_cast<u64>(std::max<s64>(available_memory_signed - 8_GB, static_cast<s64>(2_GB)));
+    // heapBudget is the total process budget and already includes heapUsage.
+    // Keep the full budget as the ceiling used by the texture-cache collector; subtracting
+    // heapUsage here would count current allocations twice when compared with GetDeviceMemoryUsage().
+    // Reserve a small part of shared-memory heaps for the OS and other applications without
+    // imposing a 2 GiB minimum that can exceed the actual budget of older integrated GPUs.
+    if (IsHostMemoryDevice()) {
+        const u64 system_memory = std::min<u64>(reported_budget / 8, 512_MB);
+        total_memory_budget = reported_budget - system_memory;
     } else {
         // Reserve some memory for the system on discrete GPUs.
-        const u64 system_memory = std::min<u64>(total_memory_budget / 8, 1_GB);
-        total_memory_budget -= system_memory;
+        const u64 system_memory = std::min<u64>(reported_budget / 8, 1_GB);
+        total_memory_budget = reported_budget - system_memory;
     }
     LOG_INFO(Render_Vulkan, "GPU memory budget is {} MiB", total_memory_budget / 1_MB);
 }
