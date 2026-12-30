@@ -201,7 +201,8 @@ s32 ReadSystemOption(const OrbisNgs2SystemOption* option, OrbisNgs2SystemOption&
     return ORBIS_OK;
 }
 
-s32 ReadRackOption(u32 rackId, const OrbisNgs2RackOption* option, RackConfig& result) {
+s32 ReadRackOption(u32 rackId, const OrbisNgs2RackOption* option, RackConfig& result,
+                  const char* caller) {
     result = {};
     const auto id = static_cast<RackId>(rackId);
     result.id = id;
@@ -283,6 +284,13 @@ s32 ReadRackOption(u32 rackId, const OrbisNgs2RackOption* option, RackConfig& re
     if ((id == RackId::Mastering || id == RackId::Submixer)
             ? (base.maxInputDelayBlocks < 1 || base.maxInputDelayBlocks > 1024)
             : base.maxInputDelayBlocks != 0) {
+        LOG_ERROR(Lib_Ngs2,
+                  "{} rejected maxInputDelayBlocks: rackId={:#x}, option={}, optionSize={}, "
+                  "flags={:#x}, maxGrainSamples={}, maxVoices={}, maxInputDelayBlocks={}, "
+                  "maxMatrices={}, maxPorts={}",
+                  caller, rackId, option ? "custom" : "default", option ? option->size : 0,
+                  base.flags, base.maxGrainSamples, base.maxVoices, base.maxInputDelayBlocks,
+                  base.maxMatrices, base.maxPorts);
         return ORBIS_NGS2_ERROR_INVALID_MAX_INPUT_DELAY_BLOCKS;
     }
 
@@ -647,7 +655,7 @@ s32 SystemDestroy(OrbisNgs2Handle systemHandle, OrbisNgs2ContextBufferInfo* outB
 s32 RackQueryBufferSize(u32 rackId, const OrbisNgs2RackOption* option,
                         OrbisNgs2ContextBufferInfo* outBufferInfo) {
     RackConfig config;
-    const auto result = ReadRackOption(rackId, option, config);
+    const auto result = ReadRackOption(rackId, option, config, "RackQueryBufferSize");
     if (result < 0) {
         return result;
     }
@@ -663,7 +671,7 @@ s32 RackQueryBufferSize(u32 rackId, const OrbisNgs2RackOption* option,
 s32 RackCreate(OrbisNgs2Handle systemHandle, u32 rackId, const OrbisNgs2RackOption* option,
                const OrbisNgs2ContextBufferInfo* bufferInfo, OrbisNgs2Handle* outHandle) {
     RackConfig config;
-    auto result = ReadRackOption(rackId, option, config);
+    auto result = ReadRackOption(rackId, option, config, "RackCreate");
     if (result < 0) {
         return result;
     }
@@ -688,7 +696,7 @@ s32 RackCreateWithAllocator(OrbisNgs2Handle systemHandle, u32 rackId,
                             const OrbisNgs2RackOption* option,
                             const OrbisNgs2BufferAllocator* allocator, OrbisNgs2Handle* outHandle) {
     RackConfig config;
-    auto result = ReadRackOption(rackId, option, config);
+    auto result = ReadRackOption(rackId, option, config, "RackCreateWithAllocator");
     if (result < 0) {
         return result;
     }
@@ -710,7 +718,7 @@ s32 RackCreateWithAllocator(OrbisNgs2Handle systemHandle, u32 rackId,
         return result;
     }
 
-    result = ReadRackOption(rackId, option, config);
+    result = ReadRackOption(rackId, option, config, "RackCreateWithAllocator");
     if (result >= 0) {
         auto system = LockedHandle{systemHandle, HandleType::System};
         result = system ? CreateRack(system.entry.system, config, buffer, callbacks.freeHandler,
