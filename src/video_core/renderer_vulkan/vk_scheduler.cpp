@@ -22,6 +22,10 @@ Scheduler::Scheduler(const Instance& instance)
         std::jthread(std::bind_front(&Scheduler::PriorityPendingOpsThread, this));
 }
 
+u32 Scheduler::ApiVersion() const {
+    return instance.ApiVersion();
+}
+
 Scheduler::~Scheduler() {
 #if TRACY_GPU_ENABLED
     std::free(profiler_scope);
