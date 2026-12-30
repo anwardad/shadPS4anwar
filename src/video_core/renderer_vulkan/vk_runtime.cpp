@@ -429,11 +429,11 @@ void Runtime::CopyImageWithBuffer(VideoCore::Image* src, VideoCore::Image* dst,
         .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
         .dstAccessMask = vk::AccessFlagBits2::eTransferRead,
     };
-    cmdbuf.pipelineBarrier2(vk::DependencyInfo{
+    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
         .dependencyFlags = vk::DependencyFlagBits::eByRegion,
         .memoryBarrierCount = 1u,
         .pMemoryBarriers = &post_copy_barrier,
-    });
+    }, instance.ApiVersion());
 
     for (auto& copy : buffer_copies) {
         copy.imageSubresource.aspectMask = dst->aspect_mask & ~vk::ImageAspectFlagBits::eStencil;
@@ -804,7 +804,7 @@ void Runtime::FlushBarriers() {
 
     scheduler.EndRendering();
     const auto cmdbuf = scheduler.CommandBuffer();
-    cmdbuf.pipelineBarrier2(dep_info);
+    CmdPipelineBarrier2(cmdbuf, dep_info, instance.ApiVersion());
 
     memory_barrier.srcStageMask = vk::PipelineStageFlagBits2::eNone;
     memory_barrier.srcAccessMask = vk::AccessFlagBits2::eNone;
