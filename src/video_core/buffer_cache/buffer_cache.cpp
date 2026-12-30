@@ -90,15 +90,14 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
     ASSERT_MSG(arena_page_size >= MIN_BLOCK_SIZE, "Buffer-cache arena page size {} is too small",
                arena_page_size);
     address_space.resize(u64{1} << (ADDRESS_SPACE_BITS - arena_page_bits));
-    LOG_INFO(Render_Vulkan,
-             "Buffer-cache mode={}, arena page size={} MiB, maxBufferSize={} MiB",
+    LOG_INFO(Render_Vulkan, "Buffer-cache mode={}, arena page size={} MiB, maxBufferSize={} MiB",
              sparse_buffer_binding ? "sparse" : "dense", arena_page_size / 1_MB,
              max_buffer_size / 1_MB);
 
     vk::BufferCreateFlags probe_flags{};
     if (sparse_buffer_binding) {
-        probe_flags = vk::BufferCreateFlagBits::eSparseBinding |
-                      vk::BufferCreateFlagBits::eSparseResidency;
+        probe_flags =
+            vk::BufferCreateFlagBits::eSparseBinding | vk::BufferCreateFlagBits::eSparseResidency;
     }
     const vk::BufferCreateInfo probe_ci = {
         .flags = probe_flags,
@@ -374,11 +373,9 @@ const Buffer* BufferCache::GetArena(u64 first_block, u64 last_block) {
         if (!first_arena) {
             const u64 base_block = Common::AlignDownPow2<u64>(first_block, blocks_per_arena_page);
             const u64 num_pages = last_page - first_page + 1;
-            const auto* new_arena =
-                &arenas.emplace_back(instance, base_block << block_shift,
-                                     num_pages << arena_page_bits,
-                                     sparse_buffer_binding ? MemoryType::Sparse
-                                                           : MemoryType::DeviceLocal);
+            const auto* new_arena = &arenas.emplace_back(
+                instance, base_block << block_shift, num_pages << arena_page_bits,
+                sparse_buffer_binding ? MemoryType::Sparse : MemoryType::DeviceLocal);
             address_space[first_page] = new_arena;
             address_space[last_page] = new_arena;
         }
@@ -392,8 +389,8 @@ const Buffer* BufferCache::GetArena(u64 first_block, u64 last_block) {
         const VAddr first_page_addr = first_page << arena_page_bits;
         const u64 arena_count = last_page - first_page + 1;
         const u64 dense_size = arena_count << arena_page_bits;
-        auto* new_arena = &arenas.emplace_back(instance, first_page_addr, dense_size,
-                                               MemoryType::DeviceLocal);
+        auto* new_arena =
+            &arenas.emplace_back(instance, first_page_addr, dense_size, MemoryType::DeviceLocal);
 
         const auto copy_page = [&](const Buffer* src, u64 page, u64 dst_offset) {
             if (!src) {
@@ -401,8 +398,8 @@ const Buffer* BufferCache::GetArena(u64 first_block, u64 last_block) {
             }
             const VAddr page_addr = page << arena_page_bits;
             ASSERT_MSG(src->IsInBounds(page_addr, arena_page_size),
-                       "Dense arena {:#x}:{:#x} does not contain page {:#x}",
-                       src->cpu_addr, src->SizeBytes(), page_addr);
+                       "Dense arena {:#x}:{:#x} does not contain page {:#x}", src->cpu_addr,
+                       src->SizeBytes(), page_addr);
             const std::array copies{vk::BufferCopy{
                 .srcOffset = page_addr - src->cpu_addr,
                 .dstOffset = dst_offset,
@@ -421,9 +418,8 @@ const Buffer* BufferCache::GetArena(u64 first_block, u64 last_block) {
         // copies and any previously recorded draws using those buffers have completed.
         const auto retire_if_unreferenced = [&](const Buffer* old_arena) {
             if (old_arena && std::ranges::find(address_space, old_arena) == address_space.end()) {
-                scheduler.DeferOperation([old_arena] {
-                    (void)Buffer{std::move(*const_cast<Buffer*>(old_arena))};
-                });
+                scheduler.DeferOperation(
+                    [old_arena] { (void)Buffer{std::move(*const_cast<Buffer*>(old_arena))}; });
             }
         };
         retire_if_unreferenced(first_arena);
