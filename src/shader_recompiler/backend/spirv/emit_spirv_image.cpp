@@ -331,18 +331,51 @@ Id EmitImageRead(EmitContext& ctx, IR::Inst* inst, u32 handle, Id coords, Id lod
         if (ctx.profile.supports_image_load_store_lod) {
             operands.Add(spv::ImageOperandsMask::Lod, lod);
         } else if (Sirit::ValidId(lod)) {
-#if 1
-            // It's confusing what interactions will cause this code path so leave it as
-            // unreachable until a case is found.
-            // Normally IMAGE_LOAD_MIP should translate -> OpImageFetch
-            UNREACHABLE_MSG("Unsupported ImageRead with Lod");
-#else
-            LOG_WARNING(Render, "Fallback for ImageRead with LOD");
+            LOG_WARNING(Render_Recompiler,
+                        "Lowering dynamic storage-image mip reads to static descriptor cases");
             ASSERT(texture.mip_fallback_mode == MipStorageFallbackMode::DynamicIndex);
+            ASSERT(texture.num_bindings != 0);
+
+            // A per-invocation LOD is not necessarily dynamically uniform. Select a statically
+            // indexed descriptor in control flow instead of requiring non-uniform descriptor indexing.
             const Id single_image_ptr_type =
                 ctx.TypePointer(spv::StorageClass::UniformConstant, texture.image_type);
-            image_ptr = ctx.OpAccessChain(single_image_ptr_type, image_ptr, std::array{lod});
-#endif
+            const Id merge_label = ctx.OpLabel();
+            const Id default_label = ctx.OpLabel();
+            std::vector<Sirit::Literal> mip_literals;
+            std::vector<Id> mip_labels;
+            std::vector<Id> phi_operands;
+            mip_literals.reserve(texture.num_bindings);
+            mip_labels.reserve(texture.num_bindings);
+            phi_operands.reserve(2 * (texture.num_bindings + 1));
+            for (u32 mip = 0; mip < texture.num_bindings; ++mip) {
+                mip_literals.emplace_back(mip);
+                mip_labels.push_back(ctx.OpLabel());
+            }
+
+            ctx.OpSelectionMerge(merge_label, spv::SelectionControlMask::MaskNone);
+            ctx.OpSwitch(lod, default_label, mip_literals, mip_labels);
+
+            for (u32 mip = 0; mip < texture.num_bindings; ++mip) {
+                ctx.AddLabel(mip_labels[mip]);
+                const Id image_ptr =
+                    ctx.OpAccessChain(single_image_ptr_type, texture.id, std::array{ctx.ConstU32(mip)});
+                const Id image = ctx.OpLoad(texture.image_type, image_ptr);
+                const Id mip_texel =
+                    ctx.OpImageRead(color_type, image, fixed_coords, operands.mask, operands.operands);
+                ctx.OpBranch(merge_label);
+                phi_operands.push_back(mip_texel);
+                phi_operands.push_back(mip_labels[mip]);
+            }
+
+            ctx.AddLabel(default_label);
+            ctx.OpBranch(merge_label);
+            phi_operands.push_back(ctx.ConstantNull(color_type));
+            phi_operands.push_back(default_label);
+
+            ctx.AddLabel(merge_label);
+            texel = ctx.OpPhi(color_type, std::span<const Id>(phi_operands));
+            return texture.is_integer ? ctx.OpBitcast(ctx.F32[4], texel) : texel;
         }
         const Id image = ctx.OpLoad(texture.image_type, image_ptr);
         texel = ctx.OpImageRead(color_type, image, fixed_coords, operands.mask, operands.operands);
