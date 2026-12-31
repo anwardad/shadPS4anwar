@@ -809,10 +809,9 @@ void PatchPhiNodes(const IR::Program& program, EmitContext& ctx) {
 }
 } // Anonymous namespace
 
-static std::vector<u32> EmitSPIRVForInfo(const Profile& profile,
-                                              const RuntimeInfo& runtime_info,
-                                              const IR::Program& program, Info& info,
-                                              Bindings& binding) {
+static std::vector<u32> EmitSPIRVForInfo(const Profile& profile, const RuntimeInfo& runtime_info,
+                                         const IR::Program& program, Info& info,
+                                         Bindings& binding) {
     EmitContext ctx{profile, runtime_info, info, binding};
     const Id main{DefineMain(ctx, program)};
     DefineEntryPoint(info, runtime_info, ctx, main);
