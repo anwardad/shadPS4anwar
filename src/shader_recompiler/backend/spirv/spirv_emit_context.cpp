@@ -872,13 +872,11 @@ void EmitContext::DefineBuffers() {
             spv_buffer.Alias(PointerType::U64) =
                 DefineBuffer(desc.is_written, is_coherent, 3, desc.buffer_type, U64);
         }
-        const bool native_u8 =
-            profile.support_int8 && profile.supports_storage_buffer_8bit_access;
+        const bool native_u8 = profile.support_int8 && profile.supports_storage_buffer_8bit_access;
         const bool native_u16 =
             profile.support_int16 && profile.supports_storage_buffer_16bit_access;
-        const bool needs_packed_u32 =
-            (True(desc.used_types & IR::Type::U8) && !native_u8) ||
-            (True(desc.used_types & IR::Type::U16) && !native_u16);
+        const bool needs_packed_u32 = (True(desc.used_types & IR::Type::U8) && !native_u8) ||
+                                      (True(desc.used_types & IR::Type::U16) && !native_u16);
         if (True(desc.used_types & IR::Type::U32) || needs_packed_u32) {
             spv_buffer.Alias(PointerType::U32) =
                 DefineBuffer(desc.is_written, is_coherent, 2, desc.buffer_type, U32[1]);
@@ -1134,22 +1132,19 @@ void EmitContext::DefineSharedMemory() {
         if (info.uses_aliased_shared_memory && packed_narrow &&
             !True(remaining_types & IR::Type::U32)) {
             def.Alias(PointerType::U32) =
-                make_type(IR::Type::U32, U32[1], 4u,
-                          std::string(segment_name) + "narrow_packed", offset,
-                          segment_info.size);
+                make_type(IR::Type::U32, U32[1], 4u, std::string(segment_name) + "narrow_packed",
+                          offset, segment_info.size);
         }
         if (!info.uses_aliased_shared_memory) {
             if (packed_u8) {
                 def.Alias(PointerType::U8) =
-                    make_type(IR::Type::U8, U32[1], 4u,
-                              std::string(segment_name) + "u8_packed", offset,
-                              segment_info.size);
+                    make_type(IR::Type::U8, U32[1], 4u, std::string(segment_name) + "u8_packed",
+                              offset, segment_info.size);
             }
             if (packed_u16) {
                 def.Alias(PointerType::U16) =
-                    make_type(IR::Type::U16, U32[1], 4u,
-                              std::string(segment_name) + "u16_packed", offset,
-                              segment_info.size);
+                    make_type(IR::Type::U16, U32[1], 4u, std::string(segment_name) + "u16_packed",
+                              offset, segment_info.size);
             }
         }
         for (auto [ir_type, pointer_type, element_type, element_size, element_name] : type_table) {
