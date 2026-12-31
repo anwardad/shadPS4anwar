@@ -452,8 +452,7 @@ bool Instance::CreateDevice() {
             custom_border_color_feature_chain.get<vk::PhysicalDeviceCustomBorderColorFeaturesEXT>();
         custom_border_color = custom_border_color_features.customBorderColors;
     }
-    LOG_INFO(Render_Vulkan,
-             "Custom border color features: colors={}, without_format={}",
+    LOG_INFO(Render_Vulkan, "Custom border color features: colors={}, without_format={}",
              custom_border_color_features.customBorderColors,
              custom_border_color_features.customBorderColorWithoutFormat);
     depth_clip_control = add_extension(VK_EXT_DEPTH_CLIP_CONTROL_EXTENSION_NAME);
