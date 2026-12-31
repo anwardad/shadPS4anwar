@@ -344,7 +344,9 @@ public:
     SharedDefinition shared_scratch_def;
 
     Id EmitSharedMemoryAccess(const Id offset, PointerType pointer_type, bool is_scratch = false) {
-        const PointerSize pointer_size = GetPointerSize(pointer_type);
+        const bool packed_u16 = pointer_type == PointerType::U16 && !profile.support_int16;
+        const PointerSize pointer_size =
+            packed_u16 ? PointerSize::B32 : GetPointerSize(pointer_type);
         const Id shift_id{ConstU32(static_cast<u32>(pointer_size))};
         const Id index{OpShiftRightLogical(U32[1], offset, shift_id)};
         const SharedDefinition& def = is_scratch ? shared_scratch_def : shared_guest_def;
@@ -386,6 +388,43 @@ public:
         }
         const auto [id, spv_pointer_type] = buffer.Alias(pointer_type);
         return OpAccessChain(spv_pointer_type, id, u32_zero_value, address);
+    }
+
+    Id EmitBufferWordAccess(u32 handle, Id word_index) {
+        const auto& buffer = buffers[handle];
+        const auto [id, pointer_type] = buffer.Alias(PointerType::U32);
+        return OpAccessChain(pointer_type, id, u32_zero_value, word_index);
+    }
+
+    void EmitAtomicMaskedStore(Id pointer, Id value, Id shift, u32 bit_width,
+                               spv::Scope memory_scope) {
+        const Id scope{ConstU32(static_cast<u32>(memory_scope))};
+        const Id semantics{u32_zero_value};
+        const u32 unshifted_mask = (1u << bit_width) - 1u;
+        const Id mask{ConstU32(unshifted_mask)};
+        const Id shifted_mask{OpShiftLeftLogical(U32[1], mask, shift)};
+        const Id keep_mask{OpNot(U32[1], shifted_mask)};
+        const Id shifted_value{OpShiftLeftLogical(
+            U32[1], OpBitwiseAnd(U32[1], value, mask), shift)};
+
+        const Id loop_label{OpLabel()};
+        const Id continue_label{OpLabel()};
+        const Id merge_label{OpLabel()};
+        OpBranch(loop_label);
+
+        AddLabel(loop_label);
+        OpLoopMerge(merge_label, continue_label, spv::LoopControlMask::MaskNone);
+        const Id old_value{OpAtomicLoad(U32[1], pointer, scope, semantics)};
+        const Id replacement{OpBitwiseOr(
+            U32[1], OpBitwiseAnd(U32[1], old_value, keep_mask), shifted_value)};
+        const Id observed{OpAtomicCompareExchange(U32[1], pointer, scope, semantics, semantics,
+                                                   replacement, old_value)};
+        const Id stored{OpIEqual(U1[1], observed, old_value)};
+        OpBranchConditional(stored, merge_label, continue_label);
+
+        AddLabel(continue_label);
+        OpBranch(loop_label);
+        AddLabel(merge_label);
     }
 
     Bindings& binding;
