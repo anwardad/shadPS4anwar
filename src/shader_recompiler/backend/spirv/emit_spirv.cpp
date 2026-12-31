@@ -263,6 +263,27 @@ spv::ExecutionMode ExecutionMode(AmdGpu::TessellationPartitioning spacing) {
 
 void SetupCapabilities(const Info& info, const Profile& profile, const RuntimeInfo& runtime_info,
                        EmitContext& ctx) {
+    const bool is_vertex_pipeline_stage =
+        info.sw_stage == SwStage::Vertex || info.sw_stage == SwStage::TessellationControl ||
+        info.sw_stage == SwStage::TessellationEval || info.sw_stage == SwStage::Geometry;
+    if (is_vertex_pipeline_stage && !profile.supports_vertex_pipeline_stores_and_atomics) {
+        bool has_storage_writes = false;
+        for (const auto& buffer : info.buffers) {
+            has_storage_writes |= buffer.is_written;
+        }
+        for (const auto& image : info.images) {
+            has_storage_writes |= image.is_written;
+        }
+        if (has_storage_writes) {
+            LOG_WARNING(
+                Render_Recompiler,
+                "Shader {:#x} ({}) writes or atomically modifies a storage buffer/image, but the "
+                "Vulkan device does not support vertexPipelineStoresAndAtomics. This shader "
+                "requires a graphics-stage side-effect fallback that is not available yet.",
+                info.pgm_hash, magic_enum::enum_name(info.sw_stage));
+        }
+    }
+
     ctx.AddCapability(spv::Capability::Image1D);
     ctx.AddCapability(spv::Capability::Sampled1D);
     ctx.AddCapability(spv::Capability::ImageQuery);
