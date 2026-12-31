@@ -314,7 +314,7 @@ const char* GetVertexSideEffectPrepassBlocker(const Info& info, const RuntimeInf
         }
     }
 
-    return "static shader checks pass; draw-time index, base-offset, and instance checks remain";
+    return nullptr;
 }
 
 void SetupCapabilities(const Info& info, const Profile& profile, const RuntimeInfo& runtime_info,
@@ -340,13 +340,20 @@ void SetupCapabilities(const Info& info, const Profile& profile, const RuntimeIn
         }
         if (has_storage_writes) {
             if (info.sw_stage == SwStage::Vertex) {
-                LOG_WARNING(
-                    Render_Recompiler,
-                    "Shader {:#x} ({}) requires vertexPipelineStoresAndAtomics ({} writable "
-                    "storage buffers, {} writable/atomic storage images). A compute side-effect "
-                    "prepass is not enabled yet; initial prepass suitability: {}.",
-                    info.pgm_hash, magic_enum::enum_name(info.sw_stage), written_buffer_count,
-                    written_image_count, GetVertexSideEffectPrepassBlocker(info, runtime_info));
+                if (const char* blocker = GetVertexSideEffectPrepassBlocker(info, runtime_info)) {
+                    LOG_WARNING(
+                        Render_Recompiler,
+                        "Shader {:#x} ({}) requires vertexPipelineStoresAndAtomics ({} writable "
+                        "storage buffers, {} writable/atomic storage images). Compute prepass "
+                        "not available for this shader: {}.",
+                        info.pgm_hash, magic_enum::enum_name(info.sw_stage), written_buffer_count,
+                        written_image_count, blocker);
+                } else {
+                    LOG_INFO(Render_Recompiler,
+                             "Shader {:#x} passes static checks for the vertex side-effect "
+                             "compute prepass; draw-time checks are still required.",
+                             info.pgm_hash);
+                }
             } else {
                 LOG_WARNING(
                     Render_Recompiler,
@@ -778,15 +785,45 @@ void PatchPhiNodes(const IR::Program& program, EmitContext& ctx) {
 }
 } // Anonymous namespace
 
-std::vector<u32> EmitSPIRV(const Profile& profile, const RuntimeInfo& runtime_info,
-                           const IR::Program& program, Bindings& binding) {
-    EmitContext ctx{profile, runtime_info, program.info, binding};
+static std::vector<u32> EmitSPIRVForInfo(const Profile& profile,
+                                              const RuntimeInfo& runtime_info,
+                                              const IR::Program& program, Info& info,
+                                              Bindings& binding) {
+    EmitContext ctx{profile, runtime_info, info, binding};
     const Id main{DefineMain(ctx, program)};
-    DefineEntryPoint(program.info, runtime_info, ctx, main);
-    SetupCapabilities(program.info, profile, runtime_info, ctx);
+    DefineEntryPoint(info, runtime_info, ctx, main);
+    SetupCapabilities(info, profile, runtime_info, ctx);
     SetupFloatMode(ctx, profile, runtime_info, main);
     PatchPhiNodes(program, ctx);
     return ctx.Assemble();
+}
+
+std::vector<u32> EmitSPIRV(const Profile& profile, const RuntimeInfo& runtime_info,
+                           const IR::Program& program, Bindings& binding) {
+    return EmitSPIRVForInfo(profile, runtime_info, program, program.info, binding);
+}
+
+std::vector<u32> EmitVertexSideEffectPrepassSPIRV(const Profile& profile,
+                                                  const RuntimeInfo& runtime_info,
+                                                  const IR::Program& program, Bindings& binding) {
+    if (const char* blocker = GetVertexSideEffectPrepassBlocker(program.info, runtime_info)) {
+        LOG_WARNING(Render_Recompiler,
+                    "Cannot emit vertex side-effect prepass for shader {:#x}: {}",
+                    program.info.pgm_hash, blocker);
+        return {};
+    }
+
+    Info prepass_info = program.info;
+    prepass_info.hw_stage = HwStage::Compute;
+    prepass_info.sw_stage = SwStage::Compute;
+    prepass_info.is_vertex_side_effect_prepass = true;
+
+    RuntimeInfo prepass_runtime_info{};
+    prepass_runtime_info.Initialize(HwStage::Compute, SwStage::Compute);
+    prepass_runtime_info.props = runtime_info.props;
+    prepass_runtime_info.hw.cs.workgroup_size = {1, 1, 1};
+
+    return EmitSPIRVForInfo(profile, prepass_runtime_info, program, prepass_info, binding);
 }
 
 Id EmitPhi(EmitContext& ctx, IR::Inst* inst) {
