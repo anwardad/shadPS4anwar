@@ -480,8 +480,28 @@ void GraphicsPipeline::GetVertexInputs(
                                 ? step_rate_0
                                 : (step_rate == InstanceIdType::OverStepRate1 ? step_rate_1 : 1);
         if constexpr (std::is_same_v<Binding, vk::VertexInputBindingDescription2EXT>) {
-            bindings.back().divisor = divisor;
-        } else if (step_rate != InstanceIdType::None) {
+            if (divisor != 1) {
+                ASSERT_MSG(instance.IsVertexAttributeInstanceRateDivisorSupported(),
+                           "Vertex attribute divisor {} requires "
+                           "VK_EXT_vertex_attribute_divisor support",
+                           divisor);
+                ASSERT_MSG(divisor != 0 ||
+                               instance.IsVertexAttributeInstanceRateZeroDivisorSupported(),
+                           "A zero vertex attribute divisor requires "
+                           "vertexAttributeInstanceRateZeroDivisor support");
+            }
+            // Without the optional divisor feature, the Vulkan default is divisor 1.
+            bindings.back().divisor =
+                instance.IsVertexAttributeInstanceRateDivisorSupported() ? divisor : 1;
+        } else if (step_rate != InstanceIdType::None && divisor != 1) {
+            ASSERT_MSG(instance.IsVertexAttributeInstanceRateDivisorSupported(),
+                       "Vertex attribute divisor {} requires "
+                       "VK_EXT_vertex_attribute_divisor support",
+                       divisor);
+            ASSERT_MSG(divisor != 0 ||
+                           instance.IsVertexAttributeInstanceRateZeroDivisorSupported(),
+                       "A zero vertex attribute divisor requires "
+                       "vertexAttributeInstanceRateZeroDivisor support");
             divisors.push_back(vk::VertexInputBindingDivisorDescriptionEXT{
                 .binding = semantic,
                 .divisor = divisor,
