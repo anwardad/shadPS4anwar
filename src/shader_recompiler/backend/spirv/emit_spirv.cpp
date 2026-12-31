@@ -326,6 +326,10 @@ const char* GetVertexSideEffectPrepassBlocker(const Info& info, const RuntimeInf
         info.shared_scratch_segment.used_types != IR::Type::Void) {
         return "the shader uses graphics-stage shared memory";
     }
+    if (info.uses_aliased_shared_memory || info.uses_shared_atomic_float_min_max ||
+        info.uses_shared_int64_atomics) {
+        return "the shader uses aliased workgroup memory or shared-memory atomics";
+    }
     if (info.uses_lane_id || info.uses_subgroup_id || info.uses_group_quad ||
         info.uses_group_shuffle || info.uses_group_ballot || info.uses_shader_clock) {
         return "the shader depends on subgroup or wave operations";
