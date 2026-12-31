@@ -549,7 +549,8 @@ bool Instance::CreateDevice() {
                 .shaderImageGatherExtended = features.shaderImageGatherExtended,
                 .shaderStorageImageExtendedFormats = features.shaderStorageImageExtendedFormats,
                 .shaderStorageImageMultisample = features.shaderStorageImageMultisample,
-                .shaderClipDistance = features.shaderClipDistance,
+                // These core Vulkan features are independent of Vulkan 1.2 descriptor indexing
+                // features such as runtimeDescriptorArray and non-uniform indexing.
                 .shaderUniformBufferArrayDynamicIndexing =
                     features.shaderUniformBufferArrayDynamicIndexing,
                 .shaderSampledImageArrayDynamicIndexing =
@@ -558,8 +559,7 @@ bool Instance::CreateDevice() {
                     features.shaderStorageBufferArrayDynamicIndexing,
                 .shaderStorageImageArrayDynamicIndexing =
                     features.shaderStorageImageArrayDynamicIndexing,
-                // These core Vulkan features are independent of Vulkan 1.2 descriptor indexing
-                // features such as runtimeDescriptorArray and non-uniform indexing.
+                .shaderClipDistance = features.shaderClipDistance,
                 .shaderFloat64 = features.shaderFloat64,
                 .shaderInt64 = features.shaderInt64,
                 .shaderInt16 = features.shaderInt16,
