@@ -1953,7 +1953,7 @@ void Translator::V_MAD_MIXLO_F16(const GcnInst& inst) {
         }
         const IR::U32 packed =
             ir.Pack2x16(AmdGpu::NumberFormat::Float, ir.CompositeConstruct(result, ir.Imm32(0.f)));
-        return ir.BitFieldExtract(packed, ir.Imm32(0U), ir.Imm32(16U));
+        return IR::U32{ir.BitFieldExtract(packed, ir.Imm32(0U), ir.Imm32(16U))};
     }();
 
     const IR::U32 old_value{GetSrc(inst.dst[0])};
@@ -1974,7 +1974,7 @@ void Translator::V_MAD_MIXHI_F16(const GcnInst& inst) {
         }
         const IR::U32 packed =
             ir.Pack2x16(AmdGpu::NumberFormat::Float, ir.CompositeConstruct(result, ir.Imm32(0.f)));
-        return ir.BitFieldExtract(packed, ir.Imm32(0U), ir.Imm32(16U));
+        return IR::U32{ir.BitFieldExtract(packed, ir.Imm32(0U), ir.Imm32(16U))};
     }();
 
     const IR::U32 old_value{GetSrc(inst.dst[0])};
