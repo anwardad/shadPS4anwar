@@ -517,8 +517,7 @@ bool Instance::CreateDevice() {
             provoking_vertex_feature_chain.get<vk::PhysicalDeviceProvokingVertexFeaturesEXT>();
         provoking_vertex = provoking_vertex_features.provokingVertexLast;
     }
-    LOG_INFO(Render_Vulkan,
-             "Provoking vertex features: last={}, transform feedback preserves={}",
+    LOG_INFO(Render_Vulkan, "Provoking vertex features: last={}, transform feedback preserves={}",
              provoking_vertex_features.provokingVertexLast,
              provoking_vertex_features.transformFeedbackPreservesProvokingVertex);
     shader_stencil_export = add_extension(VK_EXT_SHADER_STENCIL_EXPORT_EXTENSION_NAME);
