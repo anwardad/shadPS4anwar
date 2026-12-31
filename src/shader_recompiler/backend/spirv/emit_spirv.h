@@ -15,13 +15,15 @@ namespace Shader::Backend::SPIRV {
 
 /// Emits the compute form of a vertex shader that only writes guest storage buffers.
 /// The returned module is empty when the shader is outside the currently supported subset.
-[[nodiscard]] std::vector<u32> EmitVertexSideEffectPrepassSPIRV(
-    const Profile& profile, const RuntimeInfo& runtime_info, const IR::Program& program,
-    Bindings& binding);
+[[nodiscard]] std::vector<u32> EmitVertexSideEffectPrepassSPIRV(const Profile& profile,
+                                                                const RuntimeInfo& runtime_info,
+                                                                const IR::Program& program,
+                                                                Bindings& binding);
 
 /// Emits the vertex graphics form with guest storage-buffer stores disabled and bindings readonly.
-[[nodiscard]] std::vector<u32> EmitVertexSideEffectGraphicsSPIRV(
-    const Profile& profile, const RuntimeInfo& runtime_info, const IR::Program& program,
-    Bindings& binding);
+[[nodiscard]] std::vector<u32> EmitVertexSideEffectGraphicsSPIRV(const Profile& profile,
+                                                                 const RuntimeInfo& runtime_info,
+                                                                 const IR::Program& program,
+                                                                 Bindings& binding);
 
 } // namespace Shader::Backend::SPIRV
