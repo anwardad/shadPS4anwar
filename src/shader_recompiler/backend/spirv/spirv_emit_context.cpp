@@ -978,7 +978,14 @@ spv::ImageFormat GetFormat(const AmdGpu::Image& image) {
 
 Id ImageType(EmitContext& ctx, const ImageResource& desc, Id sampled_type) {
     const auto image = desc.GetSharp(ctx.info);
-    const auto format = desc.is_atomic ? GetFormat(image) : spv::ImageFormat::Unknown;
+    // An unformatted storage-image type requires both read-without-format and
+    // write-without-format support. Use the guest descriptor's explicit format when either
+    // optional Vulkan feature is missing.
+    const bool needs_typed_format =
+        desc.is_atomic ||
+        (desc.is_written && (!ctx.profile.supports_storage_image_read_without_format ||
+                             !ctx.profile.supports_storage_image_write_without_format));
+    const auto format = needs_typed_format ? GetFormat(image) : spv::ImageFormat::Unknown;
     const auto type = image.GetViewType(desc.is_array);
     const u32 sampled = desc.is_written ? 2 : 1;
     switch (type) {
