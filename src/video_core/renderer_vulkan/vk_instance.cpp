@@ -550,19 +550,19 @@ bool Instance::CreateDevice() {
                 .shaderStorageImageExtendedFormats = features.shaderStorageImageExtendedFormats,
                 .shaderStorageImageMultisample = features.shaderStorageImageMultisample,
                 .shaderClipDistance = features.shaderClipDistance,
+                .shaderUniformBufferArrayDynamicIndexing =
+                    features.shaderUniformBufferArrayDynamicIndexing,
+                .shaderSampledImageArrayDynamicIndexing =
+                    features.shaderSampledImageArrayDynamicIndexing,
+                .shaderStorageBufferArrayDynamicIndexing =
+                    features.shaderStorageBufferArrayDynamicIndexing,
+                .shaderStorageImageArrayDynamicIndexing =
+                    features.shaderStorageImageArrayDynamicIndexing,
+                // These core Vulkan features are independent of Vulkan 1.2 descriptor indexing
+                // features such as runtimeDescriptorArray and non-uniform indexing.
                 .shaderFloat64 = features.shaderFloat64,
                 .shaderInt64 = features.shaderInt64,
                 .shaderInt16 = features.shaderInt16,
-                // These core Vulkan features are independent of Vulkan 1.2 descriptor indexing
-                // features such as runtimeDescriptorArray and non-uniform indexing.
-                .shaderUniformBufferArrayDynamicIndexing =
-                    features.shaderUniformBufferArrayDynamicIndexing,
-                .shaderStorageBufferArrayDynamicIndexing =
-                    features.shaderStorageBufferArrayDynamicIndexing,
-                .shaderSampledImageArrayDynamicIndexing =
-                    features.shaderSampledImageArrayDynamicIndexing,
-                .shaderStorageImageArrayDynamicIndexing =
-                    features.shaderStorageImageArrayDynamicIndexing,
                 .sparseBinding = features.sparseBinding,
                 .sparseResidencyBuffer = features.sparseResidencyBuffer,
             },
