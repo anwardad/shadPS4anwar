@@ -442,6 +442,30 @@ bool Instance::CreateDevice() {
         LOG_INFO(Render_Vulkan, "- extendedDynamicState3ColorWriteMask: {}",
                  dynamic_state_3_features.extendedDynamicState3ColorWriteMask);
     }
+    depth_clip_control = add_extension(VK_EXT_DEPTH_CLIP_CONTROL_EXTENSION_NAME);
+    vk::PhysicalDeviceDepthClipControlFeaturesEXT depth_clip_control_features{};
+    if (depth_clip_control) {
+        const auto depth_clip_control_feature_chain =
+            physical_device.getFeatures2<vk::PhysicalDeviceFeatures2,
+                                         vk::PhysicalDeviceDepthClipControlFeaturesEXT>();
+        depth_clip_control_features =
+            depth_clip_control_feature_chain.get<vk::PhysicalDeviceDepthClipControlFeaturesEXT>();
+        depth_clip_control = depth_clip_control_features.depthClipControl;
+    }
+    LOG_INFO(Render_Vulkan, "Depth clip control feature: {}", depth_clip_control);
+
+    depth_clip_enable = add_extension(VK_EXT_DEPTH_CLIP_ENABLE_EXTENSION_NAME);
+    vk::PhysicalDeviceDepthClipEnableFeaturesEXT depth_clip_enable_features{};
+    if (depth_clip_enable) {
+        const auto depth_clip_enable_feature_chain =
+            physical_device.getFeatures2<vk::PhysicalDeviceFeatures2,
+                                         vk::PhysicalDeviceDepthClipEnableFeaturesEXT>();
+        depth_clip_enable_features =
+            depth_clip_enable_feature_chain.get<vk::PhysicalDeviceDepthClipEnableFeaturesEXT>();
+        depth_clip_enable = depth_clip_enable_features.depthClipEnable;
+    }
+    LOG_INFO(Render_Vulkan, "Depth clip enable feature: {}", depth_clip_enable);
+
     custom_border_color = add_extension(VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME);
     vk::PhysicalDeviceCustomBorderColorFeaturesEXT custom_border_color_features{};
     if (custom_border_color) {
@@ -455,8 +479,6 @@ bool Instance::CreateDevice() {
     LOG_INFO(Render_Vulkan, "Custom border color features: colors={}, without_format={}",
              custom_border_color_features.customBorderColors,
              custom_border_color_features.customBorderColorWithoutFormat);
-    depth_clip_control = add_extension(VK_EXT_DEPTH_CLIP_CONTROL_EXTENSION_NAME);
-    depth_clip_enable = add_extension(VK_EXT_DEPTH_CLIP_ENABLE_EXTENSION_NAME);
     vertex_input_dynamic_state = add_extension(VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME);
     if (vertex_input_dynamic_state) {
         const auto vertex_input_feature_chain =
@@ -655,10 +677,10 @@ bool Instance::CreateDevice() {
                 dynamic_state_3_features.extendedDynamicState3ColorWriteMask,
         },
         vk::PhysicalDeviceDepthClipControlFeaturesEXT{
-            .depthClipControl = true,
+            .depthClipControl = depth_clip_control_features.depthClipControl,
         },
         vk::PhysicalDeviceDepthClipEnableFeaturesEXT{
-            .depthClipEnable = true,
+            .depthClipEnable = depth_clip_enable_features.depthClipEnable,
         },
         vk::PhysicalDeviceRobustness2FeaturesEXT{
             .robustBufferAccess2 = true,
