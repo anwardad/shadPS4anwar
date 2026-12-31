@@ -269,6 +269,9 @@ const char* GetVertexSideEffectPrepassBlocker(const Info& info, const RuntimeInf
     if (runtime_info.sw.vs.is_indirect) {
         return "indirect draws require per-draw index and instance mapping";
     }
+    if (info.translation_failed) {
+        return "the shader translation was not successful";
+    }
     if (info.has_fetch_shader) {
         return "the shader uses a fetch shader or vertex attributes";
     }
@@ -284,13 +287,15 @@ const char* GetVertexSideEffectPrepassBlocker(const Info& info, const RuntimeInf
     }
     bool has_guest_storage_buffer_writes = false;
     for (const auto& buffer : info.buffers) {
-        if (!buffer.is_written) {
-            continue;
+        if (buffer.buffer_type != BufferType::Guest && buffer.buffer_type != BufferType::Flatbuf) {
+            return "the shader uses a special buffer that the compute prepass cannot reproduce";
         }
-        if (buffer.buffer_type != BufferType::Guest) {
-            return "the shader writes a special buffer rather than a guest storage buffer";
+        if (buffer.is_written) {
+            if (buffer.buffer_type != BufferType::Guest) {
+                return "the shader writes a special buffer rather than a guest storage buffer";
+            }
+            has_guest_storage_buffer_writes = true;
         }
-        has_guest_storage_buffer_writes = true;
     }
     if (!has_guest_storage_buffer_writes) {
         return "the shader has no guest storage-buffer writes to move into a prepass";
