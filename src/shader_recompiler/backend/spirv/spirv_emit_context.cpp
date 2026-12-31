@@ -13,6 +13,7 @@
 #include <fmt/format.h>
 #include <spirv/unified1/spirv.hpp11>
 
+#include <algorithm>
 #include <numbers>
 #include <string_view>
 
@@ -1120,6 +1121,15 @@ void EmitContext::DefineSharedMemory() {
             packed_u16 ? std::max(segment_info.alignment, 4u) : segment_info.alignment;
         offset = Common::AlignUp(offset, alignment);
         IR::Type remaining_types = segment_info.used_types;
+        if (packed_u16) {
+            remaining_types &= ~IR::Type::U16;
+            if (!True(remaining_types & IR::Type::U32)) {
+                def.Alias(PointerType::U32) =
+                    make_type(IR::Type::U16, U32[1], 4u,
+                              std::string(segment_name) + "u16_packed", offset,
+                              segment_info.size);
+            }
+        }
         for (auto [ir_type, pointer_type, element_type, element_size, element_name] : type_table) {
             if (!(static_cast<u64>(remaining_types) & static_cast<u64>(ir_type))) {
                 continue;
@@ -1128,6 +1138,9 @@ void EmitContext::DefineSharedMemory() {
                 make_type(ir_type, element_type, element_size,
                           std::string(segment_name) + element_name, offset, segment_info.size);
             remaining_types &= ~ir_type;
+        }
+        if (packed_u16) {
+            def.Alias(PointerType::U16) = def.Alias(PointerType::U32);
         }
         ASSERT(static_cast<u64>(remaining_types) == 0);
         offset += segment_info.size;
