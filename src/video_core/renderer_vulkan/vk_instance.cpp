@@ -555,8 +555,7 @@ bool Instance::CreateDevice() {
                 .shaderImageGatherExtended = features.shaderImageGatherExtended,
                 .shaderStorageImageExtendedFormats = features.shaderStorageImageExtendedFormats,
                 .shaderStorageImageMultisample = features.shaderStorageImageMultisample,
-                .shaderStorageImageReadWithoutFormat =
-                    features.shaderStorageImageReadWithoutFormat,
+                .shaderStorageImageReadWithoutFormat = features.shaderStorageImageReadWithoutFormat,
                 .shaderStorageImageWriteWithoutFormat =
                     features.shaderStorageImageWriteWithoutFormat,
                 // These core Vulkan features are independent of Vulkan 1.2 descriptor indexing
