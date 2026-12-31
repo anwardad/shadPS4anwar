@@ -1949,7 +1949,7 @@ void Translator::V_MAD_MIXLO_F16(const GcnInst& inst) {
     const IR::U32 result_f16 = [&] {
         if (profile.support_float16) {
             const IR::F16 converted = ir.FPConvert(16, result);
-            return ir.UConvert(32, ir.BitCast<IR::U16>(converted));
+            return IR::U32{ir.UConvert(32, ir.BitCast<IR::U16>(converted))};
         }
         const IR::U32 packed =
             ir.Pack2x16(AmdGpu::NumberFormat::Float, ir.CompositeConstruct(result, ir.Imm32(0.f)));
@@ -1970,7 +1970,7 @@ void Translator::V_MAD_MIXHI_F16(const GcnInst& inst) {
     const IR::U32 result_f16 = [&] {
         if (profile.support_float16) {
             const IR::F16 converted = ir.FPConvert(16, result);
-            return ir.UConvert(32, ir.BitCast<IR::U16>(converted));
+            return IR::U32{ir.UConvert(32, ir.BitCast<IR::U16>(converted))};
         }
         const IR::U32 packed =
             ir.Pack2x16(AmdGpu::NumberFormat::Float, ir.CompositeConstruct(result, ir.Imm32(0.f)));
