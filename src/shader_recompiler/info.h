@@ -152,6 +152,8 @@ struct Info : InfoPersistent {
     bool uses_unpack_10_11_11{};
     bool is_vertex_side_effect_prepass{};
     bool is_vertex_side_effect_graphics_variant{};
+    bool uses_shader_barriers{};
+    bool uses_stage_message{};
     bool uses_buffer_atomics{};
     bool uses_buffer_int64_atomics{};
     bool uses_shared_int64_atomics{};
