@@ -337,7 +337,8 @@ Id EmitImageRead(EmitContext& ctx, IR::Inst* inst, u32 handle, Id coords, Id lod
             ASSERT(texture.num_bindings != 0);
 
             // A per-invocation LOD is not necessarily dynamically uniform. Select a statically
-            // indexed descriptor in control flow instead of requiring non-uniform descriptor indexing.
+            // indexed descriptor in control flow instead of requiring non-uniform descriptor
+            // indexing.
             const Id single_image_ptr_type =
                 ctx.TypePointer(spv::StorageClass::UniformConstant, texture.image_type);
             const Id merge_label = ctx.OpLabel();
@@ -358,11 +359,11 @@ Id EmitImageRead(EmitContext& ctx, IR::Inst* inst, u32 handle, Id coords, Id lod
 
             for (u32 mip = 0; mip < texture.num_bindings; ++mip) {
                 ctx.AddLabel(mip_labels[mip]);
-                const Id image_ptr =
-                    ctx.OpAccessChain(single_image_ptr_type, texture.id, std::array{ctx.ConstU32(mip)});
+                const Id image_ptr = ctx.OpAccessChain(single_image_ptr_type, texture.id,
+                                                       std::array{ctx.ConstU32(mip)});
                 const Id image = ctx.OpLoad(texture.image_type, image_ptr);
-                const Id mip_texel =
-                    ctx.OpImageRead(color_type, image, fixed_coords, operands.mask, operands.operands);
+                const Id mip_texel = ctx.OpImageRead(color_type, image, fixed_coords, operands.mask,
+                                                     operands.operands);
                 ctx.OpBranch(merge_label);
                 phi_operands.push_back(mip_texel);
                 phi_operands.push_back(mip_labels[mip]);
