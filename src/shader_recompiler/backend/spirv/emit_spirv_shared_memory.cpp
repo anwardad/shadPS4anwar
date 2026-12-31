@@ -14,7 +14,13 @@ using SharedFlags = SharedMemory::Flags;
 Id EmitLoadSharedU16(EmitContext& ctx, IR::Inst* inst, Id offset) {
     bool is_scratch = inst->Flags<SharedFlags>().is_scratch.Value();
     const Id pointer = ctx.EmitSharedMemoryAccess(offset, PointerType::U16, is_scratch);
-    return ctx.OpLoad(ctx.U16, pointer);
+    if (ctx.profile.support_int16) {
+        return ctx.OpLoad(ctx.U16, pointer);
+    }
+    const Id word = ctx.OpLoad(ctx.U32[1], pointer);
+    const Id lane = ctx.OpBitwiseAnd(ctx.U32[1], offset, ctx.ConstU32(2u));
+    const Id shift = ctx.OpShiftLeftLogical(ctx.U32[1], lane, ctx.ConstU32(3u));
+    return ctx.OpBitFieldUExtract(ctx.U32[1], word, shift, ctx.ConstU32(16u));
 }
 
 Id EmitLoadSharedU32(EmitContext& ctx, IR::Inst* inst, Id offset) {
@@ -32,7 +38,13 @@ Id EmitLoadSharedU64(EmitContext& ctx, IR::Inst* inst, Id offset) {
 void EmitWriteSharedU16(EmitContext& ctx, IR::Inst* inst, Id offset, Id value) {
     bool is_scratch = inst->Flags<SharedFlags>().is_scratch.Value();
     const Id pointer = ctx.EmitSharedMemoryAccess(offset, PointerType::U16, is_scratch);
-    ctx.OpStore(pointer, value);
+    if (ctx.profile.support_int16) {
+        ctx.OpStore(pointer, value);
+        return;
+    }
+    const Id lane = ctx.OpBitwiseAnd(ctx.U32[1], offset, ctx.ConstU32(2u));
+    const Id shift = ctx.OpShiftLeftLogical(ctx.U32[1], lane, ctx.ConstU32(3u));
+    ctx.EmitAtomicMaskedStore(pointer, value, shift, 16u, spv::Scope::Workgroup);
 }
 
 void EmitWriteSharedU32(EmitContext& ctx, IR::Inst* inst, Id offset, Id value) {
