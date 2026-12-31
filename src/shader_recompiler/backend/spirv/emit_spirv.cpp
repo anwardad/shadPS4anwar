@@ -300,6 +300,12 @@ const char* GetVertexSideEffectPrepassBlocker(const Info& info, const RuntimeInf
     if (info.uses_buffer_atomics) {
         return "the shader uses storage-buffer atomic operations";
     }
+    if (info.uses_shader_barriers) {
+        return "the shader contains a graphics-stage barrier";
+    }
+    if (info.uses_stage_message) {
+        return "the shader contains geometry-stage emit/cut operations";
+    }
     if (std::ranges::any_of(
             info.images, [](const auto& image) { return image.is_written || image.is_atomic; })) {
         return "the shader writes or atomically modifies a storage image";
