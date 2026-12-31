@@ -418,7 +418,7 @@ Id EmitLoadBufferU8(EmitContext& ctx, IR::Inst* inst, u32 handle, Id address) {
     const Id shift{ctx.OpShiftLeftLogical(ctx.U32[1], lane, ctx.ConstU32(3u))};
     const Id word_index{ctx.OpShiftRightLogical(ctx.U32[1], address, ctx.ConstU32(2u))};
     const Id ptr{ctx.EmitBufferWordAccess(handle, word_index)};
-    const Id word{ctx.OpLoad(ctx.U32[1], ptr)};
+    const Id word{ctx.OpAtomicLoad(ctx.U32[1], ptr, ctx.ConstU32(static_cast<u32>(spv::Scope::Device)), ctx.u32_zero_value)};
     const Id result{ctx.OpBitFieldUExtract(ctx.U32[1], word, shift, ctx.ConstU32(8u))};
     return ctx.profile.support_int8 ? ctx.OpUConvert(ctx.U8, result) : result;
 }
