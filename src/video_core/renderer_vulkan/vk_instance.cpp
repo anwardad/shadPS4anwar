@@ -252,6 +252,13 @@ bool Instance::CreateDevice() {
     features = feature_chain.get().features;
     LOG_INFO(Render_Vulkan, "Sparse buffer support: binding={}, residency={}",
              features.sparseBinding, features.sparseResidencyBuffer);
+    LOG_INFO(Render_Vulkan,
+             "Descriptor array dynamic indexing: uniform buffers={}, storage buffers={}, "
+             "sampled images={}, storage images={}",
+             features.shaderUniformBufferArrayDynamicIndexing,
+             features.shaderStorageBufferArrayDynamicIndexing,
+             features.shaderSampledImageArrayDynamicIndexing,
+             features.shaderStorageImageArrayDynamicIndexing);
 
     properties = physical_device.getProperties();
     const vk::StructureChain properties_chain = physical_device.getProperties2<
@@ -546,6 +553,16 @@ bool Instance::CreateDevice() {
                 .shaderFloat64 = features.shaderFloat64,
                 .shaderInt64 = features.shaderInt64,
                 .shaderInt16 = features.shaderInt16,
+                // These core Vulkan features are independent of Vulkan 1.2 descriptor indexing
+                // features such as runtimeDescriptorArray and non-uniform indexing.
+                .shaderUniformBufferArrayDynamicIndexing =
+                    features.shaderUniformBufferArrayDynamicIndexing,
+                .shaderStorageBufferArrayDynamicIndexing =
+                    features.shaderStorageBufferArrayDynamicIndexing,
+                .shaderSampledImageArrayDynamicIndexing =
+                    features.shaderSampledImageArrayDynamicIndexing,
+                .shaderStorageImageArrayDynamicIndexing =
+                    features.shaderStorageImageArrayDynamicIndexing,
                 .sparseBinding = features.sparseBinding,
                 .sparseResidencyBuffer = features.sparseResidencyBuffer,
             },
