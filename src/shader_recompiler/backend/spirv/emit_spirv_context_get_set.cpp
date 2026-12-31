@@ -403,8 +403,7 @@ static Id EmitLoadBufferB32xN(EmitContext& ctx, IR::Inst* inst, u32 handle, Id a
 }
 
 Id EmitLoadBufferU8(EmitContext& ctx, IR::Inst* inst, u32 handle, Id address) {
-    const bool native = ctx.profile.support_int8 &&
-                        ctx.profile.supports_storage_buffer_8bit_access;
+    const bool native = ctx.profile.support_int8 && ctx.profile.supports_storage_buffer_8bit_access;
     if (native) {
         const Id ptr{ctx.EmitBufferAccess(handle, address, PointerType::U8)};
         return ctx.OpLoad(ctx.U8, ptr);
@@ -425,8 +424,8 @@ Id EmitLoadBufferU8(EmitContext& ctx, IR::Inst* inst, u32 handle, Id address) {
 }
 
 Id EmitLoadBufferU16(EmitContext& ctx, IR::Inst* inst, u32 handle, Id address) {
-    const bool native = ctx.profile.support_int16 &&
-                        ctx.profile.supports_storage_buffer_16bit_access;
+    const bool native =
+        ctx.profile.support_int16 && ctx.profile.supports_storage_buffer_16bit_access;
     if (native) {
         const Id ptr{ctx.EmitBufferAccess(handle, address, PointerType::U16)};
         return ctx.OpLoad(ctx.U16, ptr);
@@ -440,7 +439,8 @@ Id EmitLoadBufferU16(EmitContext& ctx, IR::Inst* inst, u32 handle, Id address) {
     const Id shift{ctx.OpShiftLeftLogical(ctx.U32[1], lane, ctx.ConstU32(4u))};
     const Id word_index{ctx.OpShiftRightLogical(ctx.U32[1], address, ctx.ConstU32(1u))};
     const Id ptr{ctx.EmitBufferWordAccess(handle, word_index)};
-    const Id word{ctx.OpLoad(ctx.U32[1], ptr)};
+    const Id word{ctx.OpAtomicLoad(
+        ctx.U32[1], ptr, ctx.ConstU32(static_cast<u32>(spv::Scope::Device)), ctx.u32_zero_value)};
     const Id result{ctx.OpBitFieldUExtract(ctx.U32[1], word, shift, ctx.ConstU32(16u))};
     return ctx.profile.support_int16 ? ctx.OpUConvert(ctx.U16, result) : result;
 }
@@ -506,8 +506,7 @@ static void EmitStoreBufferB32xN(EmitContext& ctx, IR::Inst* inst, u32 handle, I
 }
 
 void EmitStoreBufferU8(EmitContext& ctx, IR::Inst*, u32 handle, Id address, Id value) {
-    const bool native = ctx.profile.support_int8 &&
-                        ctx.profile.supports_storage_buffer_8bit_access;
+    const bool native = ctx.profile.support_int8 && ctx.profile.supports_storage_buffer_8bit_access;
     if (native) {
         const Id ptr{ctx.EmitBufferAccess(handle, address, PointerType::U8)};
         ctx.OpStore(ptr, value);
@@ -527,8 +526,8 @@ void EmitStoreBufferU8(EmitContext& ctx, IR::Inst*, u32 handle, Id address, Id v
 }
 
 void EmitStoreBufferU16(EmitContext& ctx, IR::Inst*, u32 handle, Id address, Id value) {
-    const bool native = ctx.profile.support_int16 &&
-                        ctx.profile.supports_storage_buffer_16bit_access;
+    const bool native =
+        ctx.profile.support_int16 && ctx.profile.supports_storage_buffer_16bit_access;
     if (native) {
         const Id ptr{ctx.EmitBufferAccess(handle, address, PointerType::U16)};
         ctx.OpStore(ptr, value);
