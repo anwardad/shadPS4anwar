@@ -850,6 +850,27 @@ std::vector<u32> EmitVertexSideEffectPrepassSPIRV(const Profile& profile,
     return EmitSPIRVForInfo(profile, prepass_runtime_info, program, prepass_info, binding);
 }
 
+std::vector<u32> EmitVertexSideEffectGraphicsSPIRV(const Profile& profile,
+                                                   const RuntimeInfo& runtime_info,
+                                                   const IR::Program& program, Bindings& binding) {
+    if (const char* blocker = GetVertexSideEffectPrepassBlocker(program.info, runtime_info)) {
+        LOG_WARNING(Render_Recompiler,
+                    "Cannot emit read-only vertex shader for side-effect prepass {:#x}: {}",
+                    program.info.pgm_hash, blocker);
+        return {};
+    }
+
+    Info graphics_info = program.info;
+    graphics_info.is_vertex_side_effect_graphics_variant = true;
+    for (auto& buffer : graphics_info.buffers) {
+        if (buffer.buffer_type == BufferType::Guest) {
+            buffer.is_written = false;
+        }
+    }
+
+    return EmitSPIRVForInfo(profile, runtime_info, program, graphics_info, binding);
+}
+
 Id EmitPhi(EmitContext& ctx, IR::Inst* inst) {
     const size_t num_args{inst->NumArgs()};
     boost::container::small_vector<Id, 32> blocks;
