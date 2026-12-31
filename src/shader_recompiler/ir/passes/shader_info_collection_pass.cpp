@@ -41,6 +41,11 @@ static void RecordSharedMemInfo(Info& info, const IR::Inst& inst, IR::Type type)
     segment_info.SetMinAlignment(alignment);
 }
 
+static void RecordBufferAtomicInfo(Info& info, const IR::Inst& inst) {
+    info.uses_buffer_atomics = true;
+    info.uses_buffer_atomic_return_values |= inst.HasUses();
+}
+
 void Visit(Info& info, const IR::Inst& inst, Profile const& profile) {
     switch (inst.GetOpcode()) {
     case IR::Opcode::GetAttribute:
@@ -202,7 +207,7 @@ void Visit(Info& info, const IR::Inst& inst, Profile const& profile) {
         break;
     case IR::Opcode::BufferAtomicFMax32:
     case IR::Opcode::BufferAtomicFMin32:
-        info.uses_buffer_atomics = true;
+        RecordBufferAtomicInfo(info, inst);
         info.uses_buffer_atomic_float_min_max = true;
         break;
     case IR::Opcode::SharedAtomicFMax32:
@@ -217,7 +222,7 @@ void Visit(Info& info, const IR::Inst& inst, Profile const& profile) {
     case IR::Opcode::BufferAtomicSMin64:
     case IR::Opcode::BufferAtomicUMax64:
     case IR::Opcode::BufferAtomicUMin64:
-        info.uses_buffer_atomics = true;
+        RecordBufferAtomicInfo(info, inst);
         info.uses_buffer_int64_atomics = true;
         break;
     case IR::Opcode::BufferAtomicIAdd32:
@@ -234,7 +239,7 @@ void Visit(Info& info, const IR::Inst& inst, Profile const& profile) {
     case IR::Opcode::BufferAtomicSwap32:
     case IR::Opcode::BufferAtomicCmpSwap32:
     case IR::Opcode::BufferAtomicFCmpSwap32:
-        info.uses_buffer_atomics = true;
+        RecordBufferAtomicInfo(info, inst);
         break;
     case IR::Opcode::DataAppend:
     case IR::Opcode::DataConsume:
