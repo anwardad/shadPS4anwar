@@ -193,8 +193,16 @@ Id EmitGetAttributeU1(EmitContext& ctx, IR::Attribute attr, u32 comp) {
 Id EmitGetAttributeU32(EmitContext& ctx, IR::Attribute attr, u32 comp) {
     switch (attr) {
     case IR::Attribute::VertexId:
+        if (ctx.info.is_vertex_side_effect_prepass) {
+            return ctx.OpCompositeExtract(ctx.U32[1],
+                                          ctx.OpLoad(ctx.U32[3], ctx.global_invocation_id), 0);
+        }
         return ctx.OpLoad(ctx.U32[1], ctx.vertex_index);
     case IR::Attribute::InstanceId:
+        if (ctx.info.is_vertex_side_effect_prepass) {
+            return ctx.OpCompositeExtract(ctx.U32[1],
+                                          ctx.OpLoad(ctx.U32[3], ctx.global_invocation_id), 1);
+        }
         return ctx.OpLoad(ctx.U32[1], ctx.instance_id);
     case IR::Attribute::BaseVertex:
         return ctx.OpLoad(ctx.U32[1], ctx.base_vertex);
@@ -250,6 +258,9 @@ Id EmitGetAttributeU32(EmitContext& ctx, IR::Attribute attr, u32 comp) {
 }
 
 void EmitSetAttribute(EmitContext& ctx, IR::Attribute attr, Id value, u32 element) {
+    if (ctx.info.is_vertex_side_effect_prepass) {
+        return;
+    }
     const auto op_store = [&](Id pointer) {
         const auto [component_type, is_integer] = OutputAttrComponentType(ctx, attr);
         if (is_integer) {
