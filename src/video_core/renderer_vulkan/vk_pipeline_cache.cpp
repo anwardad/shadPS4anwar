@@ -398,15 +398,28 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
     if (!RefreshGraphicsKey()) {
         return nullptr;
     }
+    const auto vertex_stage = u32(SwStage::Vertex);
+    auto* variants =
+        graphics_key.vertex_side_effect_prepass ? program_modules[vertex_stage] : nullptr;
+    if (variants) {
+        ASSERT(infos[vertex_stage] && variants->vertex_side_effect_prepass_info &&
+               variants->vertex_side_effect_graphics_info);
+        const auto& current_info = *infos[vertex_stage];
+        const auto refresh_dynamic_data = [&](Shader::Info& variant_info) {
+            variant_info.pgm_base = current_info.pgm_base;
+            variant_info.user_data = current_info.user_data;
+            variant_info.flattened_ud_buf = current_info.flattened_ud_buf;
+        };
+        refresh_dynamic_data(*variants->vertex_side_effect_prepass_info);
+        refresh_dynamic_data(*variants->vertex_side_effect_graphics_info);
+    }
+
     const auto [it, is_new] = graphics_pipelines.try_emplace(graphics_key);
     if (is_new) {
         const auto pipeline_hash = std::hash<GraphicsPipelineKey>{}(graphics_key);
         LOG_INFO(Render_Vulkan, "Compiling graphics pipeline {:#x}", pipeline_hash);
 
         GraphicsPipeline::SerializationSupport sdata{};
-        const auto* variants = graphics_key.vertex_side_effect_prepass
-                                   ? program_modules[u32(SwStage::Vertex)]
-                                   : nullptr;
         ASSERT(!graphics_key.vertex_side_effect_prepass ||
                (variants && variants->vertex_side_effect_prepass_info &&
                 variants->vertex_side_effect_graphics_info));
@@ -429,6 +442,9 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
                 }
             }
         }
+    } else if (variants) {
+        it->second->UpdateVertexSideEffectInfo(*variants->vertex_side_effect_prepass_info,
+                                               *variants->vertex_side_effect_graphics_info);
     }
     return it->second.get();
 }

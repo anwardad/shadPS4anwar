@@ -112,6 +112,9 @@ public:
         return vertex_side_effect_prepass.get();
     }
 
+    void UpdateVertexSideEffectInfo(const Shader::Info& prepass_info,
+                                    const Shader::Info& graphics_info);
+
     /// Gets the attributes and bindings for vertex inputs.
     template <typename Attribute, typename Binding>
     void GetVertexInputs(VertexInputs<Attribute>& attributes, VertexInputs<Binding>& bindings,

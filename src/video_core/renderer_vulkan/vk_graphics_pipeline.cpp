@@ -442,6 +442,14 @@ GraphicsPipeline::GraphicsPipeline(
 
 GraphicsPipeline::~GraphicsPipeline() = default;
 
+void GraphicsPipeline::UpdateVertexSideEffectInfo(const Shader::Info& prepass_info,
+                                                  const Shader::Info& graphics_info) {
+    ASSERT(key.vertex_side_effect_prepass);
+    ASSERT(vertex_side_effect_prepass_info && vertex_side_effect_graphics_info);
+    *vertex_side_effect_prepass_info = prepass_info;
+    *vertex_side_effect_graphics_info = graphics_info;
+}
+
 template <typename Attribute, typename Binding>
 void GraphicsPipeline::GetVertexInputs(
     VertexInputs<Attribute>& attributes, VertexInputs<Binding>& bindings,
