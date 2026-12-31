@@ -154,6 +154,7 @@ struct Info : InfoPersistent {
     bool is_vertex_side_effect_graphics_variant{};
     bool uses_shader_barriers{};
     bool uses_stage_message{};
+    bool uses_buffer_loads{};
     bool uses_buffer_atomics{};
     bool uses_buffer_atomic_return_values{};
     bool uses_buffer_int64_atomics{};
