@@ -324,6 +324,8 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
         .support_int16 = instance.IsShaderInt16Supported(),
         .supports_storage_buffer_8bit_access = instance.IsStorageBuffer8BitAccessSupported(),
         .supports_storage_buffer_16bit_access = instance.IsStorageBuffer16BitAccessSupported(),
+        .supports_vertex_pipeline_stores_and_atomics =
+            instance.IsVertexPipelineStoresAndAtomicsSupported(),
         .support_int64 = instance.IsShaderInt64Supported(),
         .support_float16 = instance.IsShaderFloat16Supported(),
         .support_float64 = instance.IsShaderFloat64Supported(),
