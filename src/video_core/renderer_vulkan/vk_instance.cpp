@@ -375,9 +375,24 @@ bool Instance::CreateDevice() {
                "Required Vulkan extension unavailable: {}", VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     ASSERT_MSG(add_extension(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME),
                "Required Vulkan extension unavailable: {}", VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME);
-    ASSERT_MSG(add_extension(VK_EXT_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME),
-               "Required Vulkan extension unavailable: {}",
-               VK_EXT_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME);
+    // Vertex attribute divisors are optional. Divisor 1 is provided by core Vulkan;
+    // only non-unit divisors require VK_EXT_vertex_attribute_divisor.
+    vertex_attribute_divisor_extension = add_extension(VK_EXT_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME);
+    if (vertex_attribute_divisor_extension) {
+        const auto divisor_feature_chain =
+            physical_device.getFeatures2<vk::PhysicalDeviceFeatures2,
+                                         vk::PhysicalDeviceVertexAttributeDivisorFeatures>();
+        const auto& divisor_features =
+            divisor_feature_chain.get<vk::PhysicalDeviceVertexAttributeDivisorFeatures>();
+        vertex_attribute_instance_rate_divisor =
+            divisor_features.vertexAttributeInstanceRateDivisor;
+        vertex_attribute_instance_rate_zero_divisor =
+            divisor_features.vertexAttributeInstanceRateZeroDivisor;
+    }
+    LOG_INFO(Render_Vulkan,
+             "Vertex attribute divisor features: non-unit={}, zero={}",
+             vertex_attribute_instance_rate_divisor,
+             vertex_attribute_instance_rate_zero_divisor);
     ASSERT_MSG(add_extension(VK_EXT_ROBUSTNESS_2_EXTENSION_NAME),
                "Required Vulkan extension unavailable: {}", VK_EXT_ROBUSTNESS_2_EXTENSION_NAME);
 
@@ -644,7 +659,8 @@ bool Instance::CreateDevice() {
             .provokingVertexLast = true,
         },
         vk::PhysicalDeviceVertexAttributeDivisorFeatures{
-            .vertexAttributeInstanceRateDivisor = true,
+            .vertexAttributeInstanceRateDivisor = vertex_attribute_instance_rate_divisor,
+            .vertexAttributeInstanceRateZeroDivisor = vertex_attribute_instance_rate_zero_divisor,
         },
         vk::PhysicalDeviceMaintenance5FeaturesKHR{
             .maintenance5 = true,
@@ -742,6 +758,9 @@ bool Instance::CreateDevice() {
     }
     if (!vertex_input_dynamic_state) {
         device_chain.unlink<vk::PhysicalDeviceVertexInputDynamicStateFeaturesEXT>();
+    }
+    if (!vertex_attribute_divisor_extension) {
+        device_chain.unlink<vk::PhysicalDeviceVertexAttributeDivisorFeatures>();
     }
     if (!list_restart) {
         device_chain.unlink<vk::PhysicalDevicePrimitiveTopologyListRestartFeaturesEXT>();
