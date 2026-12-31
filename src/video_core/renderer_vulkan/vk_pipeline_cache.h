@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <optional>
 #include <variant>
 #include <tsl/robin_map.h>
 #include "shader_recompiler/profile.h"
@@ -42,6 +43,10 @@ struct Program {
     struct Module {
         vk::ShaderModule module;
         Shader::StageSpecialization spec;
+        vk::ShaderModule vertex_side_effect_prepass_module{};
+        vk::ShaderModule vertex_side_effect_graphics_module{};
+        std::optional<Shader::Info> vertex_side_effect_prepass_info{};
+        std::optional<Shader::Info> vertex_side_effect_graphics_info{};
     };
     static constexpr size_t MaxPermutations = 8;
     using ModuleList = boost::container::small_vector<Module, MaxPermutations>;
@@ -55,6 +60,11 @@ struct Program {
 
     void AddPermut(vk::ShaderModule module, Shader::StageSpecialization&& spec) {
         modules.emplace_back(module, std::move(spec));
+    }
+
+    void AddPermut(Module&& module, Shader::StageSpecialization&& spec) {
+        module.spec = std::move(spec);
+        modules.emplace_back(std::move(module));
     }
 
     void InsertPermut(vk::ShaderModule module, Shader::StageSpecialization&& spec,
@@ -112,7 +122,8 @@ private:
                                                    std::string_view ext);
     vk::ShaderModule CompileModule(Shader::Info& info, Shader::RuntimeInfo& runtime_info,
                                    const std::span<const u32>& code, size_t perm_idx,
-                                   Shader::Backend::Bindings& binding);
+                                   Shader::Backend::Bindings& binding,
+                                   Program::Module* module_variants = nullptr);
     const Shader::RuntimeInfo& BuildRuntimeInfo(Shader::HwStage stage, Shader::SwStage l_stage);
 
     [[nodiscard]] bool IsPipelineCacheDirty() const {
