@@ -451,8 +451,7 @@ bool Instance::CreateDevice() {
             physical_device.getFeatures2<vk::PhysicalDeviceFeatures2,
                                          vk::PhysicalDeviceVertexInputDynamicStateFeaturesEXT>();
         vertex_input_dynamic_state =
-            vertex_input_feature_chain
-                .get<vk::PhysicalDeviceVertexInputDynamicStateFeaturesEXT>()
+            vertex_input_feature_chain.get<vk::PhysicalDeviceVertexInputDynamicStateFeaturesEXT>()
                 .vertexInputDynamicState;
     }
     LOG_INFO(Render_Vulkan, "Vertex input dynamic state feature: {}", vertex_input_dynamic_state);
