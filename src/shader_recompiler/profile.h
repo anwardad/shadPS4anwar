@@ -18,6 +18,7 @@ struct Profile {
     bool support_int16{};
     bool supports_storage_buffer_8bit_access{};
     bool supports_storage_buffer_16bit_access{};
+    bool supports_vertex_pipeline_stores_and_atomics{};
     bool support_int64{};
     bool support_float16{};
     bool support_float64{};
