@@ -117,10 +117,6 @@ Id EmitContext::Def(const IR::Value& value) {
 void EmitContext::DefineArithmeticTypes() {
     void_id = Name(TypeVoid(), "void_id");
     U1[1] = Name(TypeBool(), "bool_id");
-    U8 = Name(TypeUInt(8), "u8_id");
-    S8 = Name(TypeSInt(8), "i8_id");
-    U16 = Name(TypeUInt(16), "u16_id");
-    S16 = Name(TypeSInt(16), "i16_id");
     if (info.uses_fp16) {
         F16[1] = Name(TypeFloat(16), "f16_id");
     }
@@ -130,6 +126,10 @@ void EmitContext::DefineArithmeticTypes() {
     F32[1] = Name(TypeFloat(32), "f32_id");
     S32[1] = Name(TypeSInt(32), "i32_id");
     U32[1] = Name(TypeUInt(32), "u32_id");
+    U8 = profile.support_int8 ? Name(TypeUInt(8), "u8_id") : U32[1];
+    S8 = profile.support_int8 ? Name(TypeSInt(8), "i8_id") : S32[1];
+    U16 = profile.support_int16 ? Name(TypeUInt(16), "u16_id") : U32[1];
+    S16 = profile.support_int16 ? Name(TypeSInt(16), "i16_id") : S32[1];
     U64 = Name(TypeUInt(64), "u64_id");
 
     for (u32 i = 2; i <= 4; i++) {
@@ -871,7 +871,14 @@ void EmitContext::DefineBuffers() {
             spv_buffer.Alias(PointerType::U64) =
                 DefineBuffer(desc.is_written, is_coherent, 3, desc.buffer_type, U64);
         }
-        if (True(desc.used_types & IR::Type::U32)) {
+        const bool native_u8 =
+            profile.support_int8 && profile.supports_storage_buffer_8bit_access;
+        const bool native_u16 =
+            profile.support_int16 && profile.supports_storage_buffer_16bit_access;
+        const bool needs_packed_u32 =
+            (True(desc.used_types & IR::Type::U8) && !native_u8) ||
+            (True(desc.used_types & IR::Type::U16) && !native_u16);
+        if (True(desc.used_types & IR::Type::U32) || needs_packed_u32) {
             spv_buffer.Alias(PointerType::U32) =
                 DefineBuffer(desc.is_written, is_coherent, 2, desc.buffer_type, U32[1]);
         }
@@ -881,11 +888,13 @@ void EmitContext::DefineBuffers() {
         }
         if (True(desc.used_types & IR::Type::U16)) {
             spv_buffer.Alias(PointerType::U16) =
-                DefineBuffer(desc.is_written, is_coherent, 1, desc.buffer_type, U16);
+                native_u16 ? DefineBuffer(desc.is_written, is_coherent, 1, desc.buffer_type, U16)
+                           : spv_buffer.Alias(PointerType::U32);
         }
         if (True(desc.used_types & IR::Type::U8)) {
             spv_buffer.Alias(PointerType::U8) =
-                DefineBuffer(desc.is_written, is_coherent, 0, desc.buffer_type, U8);
+                native_u8 ? DefineBuffer(desc.is_written, is_coherent, 0, desc.buffer_type, U8)
+                          : spv_buffer.Alias(PointerType::U32);
         }
         ++binding.unified;
     }
@@ -1083,11 +1092,13 @@ void EmitContext::DefineSharedMemory() {
         return SharedSpv{variable, element_pointer};
     };
 
+    const Id shared_u16_type = profile.support_int16 ? U16 : U32[1];
+    const u32 shared_u16_size = profile.support_int16 ? 2u : 4u;
     const std::array<std::tuple<IR::Type, PointerType, Id, u32, const char*>,
                      static_cast<size_t>(PointerType::NumAlias)>
         type_table{{
             {IR::Type::U8, PointerType::U8, U8, 1u, "u8"},
-            {IR::Type::U16, PointerType::U16, U16, 2u, "u16"},
+            {IR::Type::U16, PointerType::U16, shared_u16_type, shared_u16_size, "u16"},
             {IR::Type::U32, PointerType::U32, U32[1], 4u, "u32"},
             {IR::Type::F32, PointerType::F32, F32[1], 4u, "f32"},
             {IR::Type::U64, PointerType::U64, U64, 8u, "u64"},
@@ -1103,7 +1114,11 @@ void EmitContext::DefineSharedMemory() {
         }
         ASSERT(segment_info.alignment != 0);
 
-        offset = Common::AlignUp(offset, segment_info.alignment);
+        const bool packed_u16 =
+            !profile.support_int16 && True(segment_info.used_types & IR::Type::U16);
+        const u32 alignment =
+            packed_u16 ? std::max(segment_info.alignment, 4u) : segment_info.alignment;
+        offset = Common::AlignUp(offset, alignment);
         IR::Type remaining_types = segment_info.used_types;
         for (auto [ir_type, pointer_type, element_type, element_size, element_name] : type_table) {
             if (!(static_cast<u64>(remaining_types) & static_cast<u64>(ir_type))) {
