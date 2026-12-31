@@ -274,6 +274,27 @@ const char* GetVertexSideEffectPrepassBlocker(const Info& info, const RuntimeInf
     if (info.uses_dma) {
         return "the shader uses direct-memory-access operations";
     }
+    if (info.uses_buffer_atomics) {
+        return "the shader uses storage-buffer atomic operations";
+    }
+    if (std::ranges::any_of(info.images, [](const auto& image) {
+            return image.is_written || image.is_atomic;
+        })) {
+        return "the shader writes or atomically modifies a storage image";
+    }
+    bool has_guest_storage_buffer_writes = false;
+    for (const auto& buffer : info.buffers) {
+        if (!buffer.is_written) {
+            continue;
+        }
+        if (buffer.buffer_type != BufferType::Guest) {
+            return "the shader writes a special buffer rather than a guest storage buffer";
+        }
+        has_guest_storage_buffer_writes = true;
+    }
+    if (!has_guest_storage_buffer_writes) {
+        return "the shader has no guest storage-buffer writes to move into a prepass";
+    }
     if (info.shared_guest_segment.used_types != IR::Type::Void ||
         info.shared_scratch_segment.used_types != IR::Type::Void) {
         return "the shader uses graphics-stage shared memory";
