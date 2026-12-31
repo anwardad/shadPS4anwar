@@ -251,8 +251,8 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset) {
         prepass->BindResources(set_writes, push_data);
         const auto cmdbuf = scheduler.CommandBuffer();
         cmdbuf.bindPipeline(vk::PipelineBindPoint::eCompute, prepass->Handle());
-        cmdbuf.dispatchBase(vertex_offset, instance_offset, 0, prepass_vertex_count,
-                            instance_count, 1);
+        cmdbuf.dispatchBase(vertex_offset, instance_offset, 0, prepass_vertex_count, instance_count,
+                            1);
         ResetBindings(true);
     }
 

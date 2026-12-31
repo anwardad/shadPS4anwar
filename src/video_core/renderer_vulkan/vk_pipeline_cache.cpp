@@ -708,8 +708,8 @@ bool PipelineCache::RefreshGraphicsStages() {
         regs.stage_enable.raw == AmdGpu::ShaderStageEnable::VgtStages::Vs && vs_modules &&
         vs_modules->vertex_side_effect_prepass_module &&
         vs_modules->vertex_side_effect_graphics_module &&
-        vs_modules->vertex_side_effect_prepass_info && vs_modules->vertex_side_effect_graphics_info &&
-        prepass_dispatch_in_range;
+        vs_modules->vertex_side_effect_prepass_info &&
+        vs_modules->vertex_side_effect_graphics_info && prepass_dispatch_in_range;
 
     if (!profile.supports_vertex_pipeline_stores_and_atomics) {
         for (u32 stage_idx = u32(SwStage::TessellationControl); stage_idx <= u32(SwStage::Geometry);
