@@ -687,13 +687,29 @@ bool PipelineCache::RefreshGraphicsStages() {
     const auto vertex_stage = static_cast<u32>(SwStage::Vertex);
     const auto* vs_info = infos[vertex_stage];
     const auto* vs_modules = program_modules[vertex_stage];
+    u32 vertex_offset = regs.index_offset;
+    u32 instance_offset = 0;
+    if (fetch_shader && !fetch_shader->Empty()) {
+        if (vertex_offset == 0 && fetch_shader->vertex_offset_sgpr != -1) {
+            vertex_offset = vs_info->user_data[fetch_shader->vertex_offset_sgpr];
+        }
+        if (fetch_shader->instance_offset_sgpr != -1) {
+            instance_offset = vs_info->user_data[fetch_shader->instance_offset_sgpr];
+        }
+    }
+    const auto physical_device_properties = instance.GetPhysicalDevice().getProperties();
+    const auto& workgroup_limits = physical_device_properties.limits.maxComputeWorkGroupCount;
+    const bool prepass_dispatch_in_range =
+        u64(vertex_offset) + regs.num_indices <= workgroup_limits[0] &&
+        u64(instance_offset) + regs.num_instances.NumInstances() <= workgroup_limits[1];
     key.vertex_side_effect_prepass =
         draw_indirect_params.allow_vertex_side_effect_prepass && !draw_indirect_params.is_indexed &&
         !draw_indirect_params.is_indirect && !profile.supports_vertex_pipeline_stores_and_atomics &&
         regs.stage_enable.raw == AmdGpu::ShaderStageEnable::VgtStages::Vs && vs_modules &&
         vs_modules->vertex_side_effect_prepass_module &&
         vs_modules->vertex_side_effect_graphics_module &&
-        vs_modules->vertex_side_effect_prepass_info && vs_modules->vertex_side_effect_graphics_info;
+        vs_modules->vertex_side_effect_prepass_info && vs_modules->vertex_side_effect_graphics_info &&
+        prepass_dispatch_in_range;
 
     if (!profile.supports_vertex_pipeline_stores_and_atomics) {
         for (u32 stage_idx = u32(SwStage::TessellationControl); stage_idx <= u32(SwStage::Geometry);

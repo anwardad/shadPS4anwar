@@ -291,9 +291,6 @@ const char* GetVertexSideEffectPrepassBlocker(const Info& info, const RuntimeInf
     if (info.translation_failed) {
         return "the shader translation was not successful";
     }
-    if (info.has_fetch_shader) {
-        return "the shader uses a fetch shader or vertex attributes";
-    }
     if (info.uses_dma) {
         return "the shader uses direct-memory-access operations";
     }

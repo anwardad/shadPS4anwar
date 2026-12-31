@@ -235,6 +235,10 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset) {
         return;
     }
 
+    const auto& vs_info = pipeline->GetStage(Shader::SwStage::Vertex);
+    const auto& fetch_shader = pipeline->GetFetchShader();
+    const auto [vertex_offset, instance_offset] = GetDrawOffsets(regs, vs_info, fetch_shader);
+
     if (const auto* prepass = pipeline->GetVertexSideEffectPrepass();
         prepass && prepass_vertex_count != 0 && instance_count != 0) {
         if (!BindResources(prepass)) {
@@ -247,7 +251,8 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset) {
         prepass->BindResources(set_writes, push_data);
         const auto cmdbuf = scheduler.CommandBuffer();
         cmdbuf.bindPipeline(vk::PipelineBindPoint::eCompute, prepass->Handle());
-        cmdbuf.dispatchBase(regs.index_offset, 0, 0, prepass_vertex_count, instance_count, 1);
+        cmdbuf.dispatchBase(vertex_offset, instance_offset, 0, prepass_vertex_count,
+                            instance_count, 1);
         ResetBindings(true);
     }
 
@@ -269,10 +274,6 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset) {
     pipeline->BindResources(set_writes, push_data);
     UpdateDynamicState(pipeline, is_indexed);
     scheduler.BeginRendering(state);
-
-    const auto& vs_info = pipeline->GetStage(Shader::SwStage::Vertex);
-    const auto& fetch_shader = pipeline->GetFetchShader();
-    const auto [vertex_offset, instance_offset] = GetDrawOffsets(regs, vs_info, fetch_shader);
 
     const auto cmdbuf = scheduler.CommandBuffer();
     cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline->Handle());
