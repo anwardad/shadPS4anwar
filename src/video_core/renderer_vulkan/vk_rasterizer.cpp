@@ -223,8 +223,9 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset) {
         break;
     }
     const bool allow_vertex_side_effect_prepass =
-        !is_indexed && prepass_topology_supported && regs.index_offset == 0 &&
-        prepass_vertex_count <= workgroup_limits[0] && instance_count <= workgroup_limits[1];
+        !is_indexed && prepass_topology_supported &&
+        u64(regs.index_offset) + prepass_vertex_count <= workgroup_limits[0] &&
+        instance_count <= workgroup_limits[1];
     const DrawIndirectParams draw_params = {
         .is_indexed = is_indexed,
         .allow_vertex_side_effect_prepass = allow_vertex_side_effect_prepass,
@@ -246,7 +247,7 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset) {
         prepass->BindResources(set_writes, push_data);
         const auto cmdbuf = scheduler.CommandBuffer();
         cmdbuf.bindPipeline(vk::PipelineBindPoint::eCompute, prepass->Handle());
-        cmdbuf.dispatch(prepass_vertex_count, instance_count, 1);
+        cmdbuf.dispatchBase(regs.index_offset, 0, 0, prepass_vertex_count, instance_count, 1);
         ResetBindings(true);
     }
 
