@@ -508,6 +508,19 @@ bool Instance::CreateDevice() {
             add_extension(VK_KHR_FRAGMENT_SHADER_BARYCENTRIC_EXTENSION_NAME);
     }
     provoking_vertex = add_extension(VK_EXT_PROVOKING_VERTEX_EXTENSION_NAME);
+    vk::PhysicalDeviceProvokingVertexFeaturesEXT provoking_vertex_features{};
+    if (provoking_vertex) {
+        const auto provoking_vertex_feature_chain =
+            physical_device.getFeatures2<vk::PhysicalDeviceFeatures2,
+                                         vk::PhysicalDeviceProvokingVertexFeaturesEXT>();
+        provoking_vertex_features =
+            provoking_vertex_feature_chain.get<vk::PhysicalDeviceProvokingVertexFeaturesEXT>();
+        provoking_vertex = provoking_vertex_features.provokingVertexLast;
+    }
+    LOG_INFO(Render_Vulkan,
+             "Provoking vertex features: last={}, transform feedback preserves={}",
+             provoking_vertex_features.provokingVertexLast,
+             provoking_vertex_features.transformFeedbackPreservesProvokingVertex);
     shader_stencil_export = add_extension(VK_EXT_SHADER_STENCIL_EXPORT_EXTENSION_NAME);
     image_load_store_lod = add_extension(VK_AMD_SHADER_IMAGE_LOAD_STORE_LOD_EXTENSION_NAME);
     amd_gcn_shader = add_extension(VK_AMD_GCN_SHADER_EXTENSION_NAME);
@@ -699,7 +712,9 @@ bool Instance::CreateDevice() {
             .fragmentShaderBarycentric = true,
         },
         vk::PhysicalDeviceProvokingVertexFeaturesEXT{
-            .provokingVertexLast = true,
+            .provokingVertexLast = provoking_vertex_features.provokingVertexLast,
+            .transformFeedbackPreservesProvokingVertex =
+                provoking_vertex_features.transformFeedbackPreservesProvokingVertex,
         },
         vk::PhysicalDeviceVertexAttributeDivisorFeatures{
             .vertexAttributeInstanceRateDivisor = vertex_attribute_instance_rate_divisor,
