@@ -403,15 +403,45 @@ static Id EmitLoadBufferB32xN(EmitContext& ctx, IR::Inst* inst, u32 handle, Id a
 }
 
 Id EmitLoadBufferU8(EmitContext& ctx, IR::Inst* inst, u32 handle, Id address) {
-    const Id ptr{ctx.EmitBufferAccess(handle, address, PointerType::U8)};
-    const Id result{ctx.OpLoad(ctx.U8, ptr)};
-    return result;
+    const bool native = ctx.profile.support_int8 &&
+                        ctx.profile.supports_storage_buffer_8bit_access;
+    if (native) {
+        const Id ptr{ctx.EmitBufferAccess(handle, address, PointerType::U8)};
+        return ctx.OpLoad(ctx.U8, ptr);
+    }
+
+    const auto& buffer = ctx.buffers[handle];
+    if (const Id offset = buffer.Offset(PointerSize::B8); Sirit::ValidId(offset)) {
+        address = ctx.OpIAdd(ctx.U32[1], address, offset);
+    }
+    const Id lane{ctx.OpBitwiseAnd(ctx.U32[1], address, ctx.ConstU32(3u))};
+    const Id shift{ctx.OpShiftLeftLogical(ctx.U32[1], lane, ctx.ConstU32(3u))};
+    const Id word_index{ctx.OpShiftRightLogical(ctx.U32[1], address, ctx.ConstU32(2u))};
+    const Id ptr{ctx.EmitBufferWordAccess(handle, word_index)};
+    const Id word{ctx.OpLoad(ctx.U32[1], ptr)};
+    const Id result{ctx.OpBitFieldUExtract(ctx.U32[1], word, shift, ctx.ConstU32(8u))};
+    return ctx.profile.support_int8 ? ctx.OpUConvert(ctx.U8, result) : result;
 }
 
 Id EmitLoadBufferU16(EmitContext& ctx, IR::Inst* inst, u32 handle, Id address) {
-    const Id ptr{ctx.EmitBufferAccess(handle, address, PointerType::U16)};
-    const Id result{ctx.OpLoad(ctx.U16, ptr)};
-    return result;
+    const bool native = ctx.profile.support_int16 &&
+                        ctx.profile.supports_storage_buffer_16bit_access;
+    if (native) {
+        const Id ptr{ctx.EmitBufferAccess(handle, address, PointerType::U16)};
+        return ctx.OpLoad(ctx.U16, ptr);
+    }
+
+    const auto& buffer = ctx.buffers[handle];
+    if (const Id offset = buffer.Offset(PointerSize::B16); Sirit::ValidId(offset)) {
+        address = ctx.OpIAdd(ctx.U32[1], address, offset);
+    }
+    const Id lane{ctx.OpBitwiseAnd(ctx.U32[1], address, ctx.ConstU32(1u))};
+    const Id shift{ctx.OpShiftLeftLogical(ctx.U32[1], lane, ctx.ConstU32(4u))};
+    const Id word_index{ctx.OpShiftRightLogical(ctx.U32[1], address, ctx.ConstU32(1u))};
+    const Id ptr{ctx.EmitBufferWordAccess(handle, word_index)};
+    const Id word{ctx.OpLoad(ctx.U32[1], ptr)};
+    const Id result{ctx.OpBitFieldUExtract(ctx.U32[1], word, shift, ctx.ConstU32(16u))};
+    return ctx.profile.support_int16 ? ctx.OpUConvert(ctx.U16, result) : result;
 }
 
 Id EmitLoadBufferU32(EmitContext& ctx, IR::Inst* inst, u32 handle, Id address) {
@@ -475,13 +505,45 @@ static void EmitStoreBufferB32xN(EmitContext& ctx, IR::Inst* inst, u32 handle, I
 }
 
 void EmitStoreBufferU8(EmitContext& ctx, IR::Inst*, u32 handle, Id address, Id value) {
-    const Id ptr{ctx.EmitBufferAccess(handle, address, PointerType::U8)};
-    ctx.OpStore(ptr, value);
+    const bool native = ctx.profile.support_int8 &&
+                        ctx.profile.supports_storage_buffer_8bit_access;
+    if (native) {
+        const Id ptr{ctx.EmitBufferAccess(handle, address, PointerType::U8)};
+        ctx.OpStore(ptr, value);
+        return;
+    }
+
+    const auto& buffer = ctx.buffers[handle];
+    if (const Id offset = buffer.Offset(PointerSize::B8); Sirit::ValidId(offset)) {
+        address = ctx.OpIAdd(ctx.U32[1], address, offset);
+    }
+    const Id lane{ctx.OpBitwiseAnd(ctx.U32[1], address, ctx.ConstU32(3u))};
+    const Id shift{ctx.OpShiftLeftLogical(ctx.U32[1], lane, ctx.ConstU32(3u))};
+    const Id word_index{ctx.OpShiftRightLogical(ctx.U32[1], address, ctx.ConstU32(2u))};
+    const Id ptr{ctx.EmitBufferWordAccess(handle, word_index)};
+    const Id word_value = ctx.profile.support_int8 ? ctx.OpUConvert(ctx.U32[1], value) : value;
+    ctx.EmitAtomicMaskedStore(ptr, word_value, shift, 8u, spv::Scope::Device);
 }
 
 void EmitStoreBufferU16(EmitContext& ctx, IR::Inst*, u32 handle, Id address, Id value) {
-    const Id ptr{ctx.EmitBufferAccess(handle, address, PointerType::U16)};
-    ctx.OpStore(ptr, value);
+    const bool native = ctx.profile.support_int16 &&
+                        ctx.profile.supports_storage_buffer_16bit_access;
+    if (native) {
+        const Id ptr{ctx.EmitBufferAccess(handle, address, PointerType::U16)};
+        ctx.OpStore(ptr, value);
+        return;
+    }
+
+    const auto& buffer = ctx.buffers[handle];
+    if (const Id offset = buffer.Offset(PointerSize::B16); Sirit::ValidId(offset)) {
+        address = ctx.OpIAdd(ctx.U32[1], address, offset);
+    }
+    const Id lane{ctx.OpBitwiseAnd(ctx.U32[1], address, ctx.ConstU32(1u))};
+    const Id shift{ctx.OpShiftLeftLogical(ctx.U32[1], lane, ctx.ConstU32(4u))};
+    const Id word_index{ctx.OpShiftRightLogical(ctx.U32[1], address, ctx.ConstU32(1u))};
+    const Id ptr{ctx.EmitBufferWordAccess(handle, word_index)};
+    const Id word_value = ctx.profile.support_int16 ? ctx.OpUConvert(ctx.U32[1], value) : value;
+    ctx.EmitAtomicMaskedStore(ptr, word_value, shift, 16u, spv::Scope::Device);
 }
 
 void EmitStoreBufferU32(EmitContext& ctx, IR::Inst* inst, u32 handle, Id address, Id value) {
