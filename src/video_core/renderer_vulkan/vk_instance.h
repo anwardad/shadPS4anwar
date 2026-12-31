@@ -114,6 +114,16 @@ public:
         return vk12_features.shaderInt8;
     }
 
+    /// Returns true if 8-bit storage-buffer access is supported.
+    bool IsStorageBuffer8BitAccessSupported() const {
+        return vk12_features.storageBuffer8BitAccess;
+    }
+
+    /// Returns true if 16-bit storage-buffer access is supported.
+    bool IsStorageBuffer16BitAccessSupported() const {
+        return storage_buffer_16bit_access;
+    }
+
     bool IsMaintenance5Supported() const {
         return maintenance_5;
     }
@@ -533,6 +543,7 @@ private:
     vk::PhysicalDevicePushDescriptorPropertiesKHR push_descriptor_props;
     vk::PhysicalDeviceFeatures features;
     vk::PhysicalDeviceVulkan12Features vk12_features;
+    bool storage_buffer_16bit_access{};
     vk::PhysicalDeviceVulkan13Features vk13_features;
     vk::PhysicalDeviceExtendedDynamicState3FeaturesEXT dynamic_state_3_features;
     vk::PhysicalDeviceShaderAtomicFloat2FeaturesEXT shader_atomic_float2_features;
