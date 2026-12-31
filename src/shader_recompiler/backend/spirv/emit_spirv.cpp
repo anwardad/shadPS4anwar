@@ -278,9 +278,8 @@ const char* GetVertexSideEffectPrepassBlocker(const Info& info, const RuntimeInf
     if (info.uses_buffer_atomics) {
         return "the shader uses storage-buffer atomic operations";
     }
-    if (std::ranges::any_of(info.images, [](const auto& image) {
-            return image.is_written || image.is_atomic;
-        })) {
+    if (std::ranges::any_of(
+            info.images, [](const auto& image) { return image.is_written || image.is_atomic; })) {
         return "the shader writes or atomically modifies a storage image";
     }
     bool has_guest_storage_buffer_writes = false;
