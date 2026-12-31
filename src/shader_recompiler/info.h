@@ -155,6 +155,7 @@ struct Info : InfoPersistent {
     bool uses_shader_barriers{};
     bool uses_stage_message{};
     bool uses_buffer_atomics{};
+    bool uses_buffer_atomic_return_values{};
     bool uses_buffer_int64_atomics{};
     bool uses_shared_int64_atomics{};
     bool stores_tess_level_outer{};
