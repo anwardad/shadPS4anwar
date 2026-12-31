@@ -1957,8 +1957,7 @@ void Translator::V_MAD_MIXLO_F16(const GcnInst& inst) {
     }();
 
     const IR::U32 old_value{GetSrc(inst.dst[0])};
-    const IR::U32 new_value{
-        ir.BitFieldInsert(old_value, result_f16, ir.Imm32(0U), ir.Imm32(16U))};
+    const IR::U32 new_value{ir.BitFieldInsert(old_value, result_f16, ir.Imm32(0U), ir.Imm32(16U))};
     SetDst(inst.dst[0], new_value);
 }
 
@@ -1979,8 +1978,7 @@ void Translator::V_MAD_MIXHI_F16(const GcnInst& inst) {
     }();
 
     const IR::U32 old_value{GetSrc(inst.dst[0])};
-    const IR::U32 new_value{ir.BitFieldInsert(old_value, result_f16, ir.Imm32(16U),
-                                              ir.Imm32(16U))};
+    const IR::U32 new_value{ir.BitFieldInsert(old_value, result_f16, ir.Imm32(16U), ir.Imm32(16U))};
     SetDst(inst.dst[0], new_value);
 }
 
