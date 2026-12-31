@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <vector>
+
 #include <boost/container/static_vector.hpp>
 #include "shader_recompiler/backend/spirv/emit_spirv_instructions.h"
 #include "shader_recompiler/backend/spirv/spirv_emit_context.h"
@@ -359,11 +361,45 @@ void EmitImageWrite(EmitContext& ctx, IR::Inst* inst, u32 handle, Id coords, Id 
     if (ctx.profile.supports_image_load_store_lod) {
         operands.Add(spv::ImageOperandsMask::Lod, lod);
     } else if (Sirit::ValidId(lod)) {
-        LOG_WARNING(Render, "Fallback for ImageWrite with LOD");
+        LOG_WARNING(Render_Recompiler,
+                    "Lowering dynamic storage-image mip selection to static descriptor cases");
         ASSERT(texture.mip_fallback_mode == MipStorageFallbackMode::DynamicIndex);
+        ASSERT(texture.num_bindings != 0);
+
+        // A per-invocation LOD is not necessarily dynamically uniform. Select a statically
+        // indexed descriptor in control flow instead of requiring non-uniform descriptor indexing.
+        const Id merge_label = ctx.OpLabel();
+        const Id default_label = ctx.OpLabel();
+        std::vector<Sirit::Literal> mip_literals;
+        std::vector<Id> mip_labels;
+        mip_literals.reserve(texture.num_bindings);
+        mip_labels.reserve(texture.num_bindings);
+        for (u32 mip = 0; mip < texture.num_bindings; ++mip) {
+            mip_literals.emplace_back(mip);
+            mip_labels.push_back(ctx.OpLabel());
+        }
+
+        ctx.OpSelectionMerge(merge_label, spv::SelectionControlMask::MaskNone);
+        ctx.OpSwitch(lod, default_label, mip_literals, mip_labels);
+
         const Id single_image_ptr_type =
             ctx.TypePointer(spv::StorageClass::UniformConstant, texture.image_type);
-        image_ptr = ctx.OpAccessChain(single_image_ptr_type, image_ptr, std::array{lod});
+        const Id texel = texture.is_integer ? ctx.OpBitcast(color_type, color) : color;
+        for (u32 mip = 0; mip < texture.num_bindings; ++mip) {
+            ctx.AddLabel(mip_labels[mip]);
+            const Id image_ptr = ctx.OpAccessChain(single_image_ptr_type, texture.id,
+                                                    std::array{ctx.ConstU32(mip)});
+            const Id image = ctx.OpLoad(texture.image_type, image_ptr);
+            ctx.OpImageWrite(image, fixed_coords, texel, operands.mask, operands.operands);
+            ctx.OpBranch(merge_label);
+        }
+
+        // An out-of-range mip does not access a descriptor. The old dynamic access was undefined
+        // for the same case, so this avoids introducing a new invalid descriptor access.
+        ctx.AddLabel(default_label);
+        ctx.OpBranch(merge_label);
+        ctx.AddLabel(merge_label);
+        return;
     }
     const Id image = ctx.OpLoad(texture.image_type, image_ptr);
     const Id texel = texture.is_integer ? ctx.OpBitcast(color_type, color) : color;
