@@ -1115,16 +1115,38 @@ void EmitContext::DefineSharedMemory() {
         }
         ASSERT(segment_info.alignment != 0);
 
+        const bool packed_u8 =
+            !profile.support_int8 && True(segment_info.used_types & IR::Type::U8);
         const bool packed_u16 =
             !profile.support_int16 && True(segment_info.used_types & IR::Type::U16);
+        const bool packed_narrow = packed_u8 || packed_u16;
         const u32 alignment =
-            packed_u16 ? std::max(segment_info.alignment, 4u) : segment_info.alignment;
+            packed_narrow ? std::max(segment_info.alignment, 4u) : segment_info.alignment;
         offset = Common::AlignUp(offset, alignment);
         IR::Type remaining_types = segment_info.used_types;
+        if (packed_u8) {
+            remaining_types &= ~IR::Type::U8;
+        }
         if (packed_u16) {
             remaining_types &= ~IR::Type::U16;
-            if (!True(remaining_types & IR::Type::U32)) {
-                def.Alias(PointerType::U32) =
+        }
+
+        if (info.uses_aliased_shared_memory && packed_narrow &&
+            !True(remaining_types & IR::Type::U32)) {
+            def.Alias(PointerType::U32) =
+                make_type(IR::Type::U32, U32[1], 4u,
+                          std::string(segment_name) + "narrow_packed", offset,
+                          segment_info.size);
+        }
+        if (!info.uses_aliased_shared_memory) {
+            if (packed_u8) {
+                def.Alias(PointerType::U8) =
+                    make_type(IR::Type::U8, U32[1], 4u,
+                              std::string(segment_name) + "u8_packed", offset,
+                              segment_info.size);
+            }
+            if (packed_u16) {
+                def.Alias(PointerType::U16) =
                     make_type(IR::Type::U16, U32[1], 4u,
                               std::string(segment_name) + "u16_packed", offset,
                               segment_info.size);
@@ -1139,8 +1161,13 @@ void EmitContext::DefineSharedMemory() {
                           std::string(segment_name) + element_name, offset, segment_info.size);
             remaining_types &= ~ir_type;
         }
-        if (packed_u16) {
-            def.Alias(PointerType::U16) = def.Alias(PointerType::U32);
+        if (info.uses_aliased_shared_memory && packed_narrow) {
+            if (packed_u8) {
+                def.Alias(PointerType::U8) = def.Alias(PointerType::U32);
+            }
+            if (packed_u16) {
+                def.Alias(PointerType::U16) = def.Alias(PointerType::U32);
+            }
         }
         ASSERT(static_cast<u64>(remaining_types) == 0);
         offset += segment_info.size;
