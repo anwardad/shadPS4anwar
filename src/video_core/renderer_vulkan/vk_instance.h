@@ -504,6 +504,18 @@ public:
         return features.shaderStorageImageMultisample;
     }
 
+    bool IsStorageImageExtendedFormatsSupported() const {
+        return features.shaderStorageImageExtendedFormats;
+    }
+
+    bool IsStorageImageReadWithoutFormatSupported() const {
+        return features.shaderStorageImageReadWithoutFormat;
+    }
+
+    bool IsStorageImageWriteWithoutFormatSupported() const {
+        return features.shaderStorageImageWriteWithoutFormat;
+    }
+
     /// Returns whether the device can report memory usage.
     bool CanReportMemoryUsage() const {
         return supports_memory_budget;
