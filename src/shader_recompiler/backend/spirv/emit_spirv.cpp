@@ -136,6 +136,20 @@ void EmitInst(EmitContext& ctx, IR::Inst* inst) {
         case IR::Opcode::StoreBufferF32x3:
         case IR::Opcode::StoreBufferF32x4:
         case IR::Opcode::StoreBufferFormatF32:
+        case IR::Opcode::BufferAtomicIAdd32:
+        case IR::Opcode::BufferAtomicISub32:
+        case IR::Opcode::BufferAtomicSMin32:
+        case IR::Opcode::BufferAtomicUMin32:
+        case IR::Opcode::BufferAtomicSMax32:
+        case IR::Opcode::BufferAtomicUMax32:
+        case IR::Opcode::BufferAtomicInc32:
+        case IR::Opcode::BufferAtomicDec32:
+        case IR::Opcode::BufferAtomicAnd32:
+        case IR::Opcode::BufferAtomicOr32:
+        case IR::Opcode::BufferAtomicXor32:
+        case IR::Opcode::BufferAtomicSwap32:
+        case IR::Opcode::BufferAtomicCmpSwap32:
+        case IR::Opcode::BufferAtomicFCmpSwap32:
             return;
         default:
             break;
@@ -295,7 +309,15 @@ const char* GetVertexSideEffectPrepassBlocker(const Info& info, const RuntimeInf
         return "the shader uses direct-memory-access operations";
     }
     if (info.uses_buffer_atomics) {
-        return "the shader uses storage-buffer atomic operations";
+        if (info.uses_buffer_atomic_return_values) {
+            return "the shader consumes a storage-buffer atomic result that cannot be forwarded from the compute prepass";
+        }
+        if (info.uses_buffer_int64_atomics) {
+            return "the shader uses 64-bit storage-buffer atomics, which are not enabled by this fallback";
+        }
+        if (info.uses_buffer_atomic_float_min_max) {
+            return "the shader uses floating-point min/max storage-buffer atomics, which are not enabled by this fallback";
+        }
     }
     if (info.uses_shader_barriers) {
         return "the shader contains a graphics-stage barrier";
