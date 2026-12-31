@@ -976,6 +976,91 @@ spv::ImageFormat GetFormat(const AmdGpu::Image& image) {
         number_fmt == AmdGpu::NumberFormat::Float) {
         return spv::ImageFormat::Rgba32f;
     }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format8 &&
+        number_fmt == AmdGpu::NumberFormat::Snorm) {
+        return spv::ImageFormat::R8Snorm;
+    }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format8 &&
+        number_fmt == AmdGpu::NumberFormat::Uint) {
+        return spv::ImageFormat::R8ui;
+    }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format8 &&
+        number_fmt == AmdGpu::NumberFormat::Sint) {
+        return spv::ImageFormat::R8i;
+    }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format16 &&
+        number_fmt == AmdGpu::NumberFormat::Unorm) {
+        return spv::ImageFormat::R16;
+    }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format16 &&
+        number_fmt == AmdGpu::NumberFormat::Snorm) {
+        return spv::ImageFormat::R16Snorm;
+    }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format16 &&
+        number_fmt == AmdGpu::NumberFormat::Sint) {
+        return spv::ImageFormat::R16i;
+    }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format8_8 &&
+        number_fmt == AmdGpu::NumberFormat::Snorm) {
+        return spv::ImageFormat::Rg8Snorm;
+    }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format8_8 &&
+        number_fmt == AmdGpu::NumberFormat::Uint) {
+        return spv::ImageFormat::Rg8ui;
+    }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format8_8 &&
+        number_fmt == AmdGpu::NumberFormat::Sint) {
+        return spv::ImageFormat::Rg8i;
+    }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format16_16 &&
+        number_fmt == AmdGpu::NumberFormat::Unorm) {
+        return spv::ImageFormat::Rg16;
+    }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format16_16 &&
+        number_fmt == AmdGpu::NumberFormat::Uint) {
+        return spv::ImageFormat::Rg16ui;
+    }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format16_16 &&
+        number_fmt == AmdGpu::NumberFormat::Sint) {
+        return spv::ImageFormat::Rg16i;
+    }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format2_10_10_10 &&
+        number_fmt == AmdGpu::NumberFormat::Unorm) {
+        return spv::ImageFormat::Rgb10A2;
+    }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format2_10_10_10 &&
+        number_fmt == AmdGpu::NumberFormat::Uint) {
+        return spv::ImageFormat::Rgb10a2ui;
+    }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format8_8_8_8 &&
+        number_fmt == AmdGpu::NumberFormat::Snorm) {
+        return spv::ImageFormat::Rgba8Snorm;
+    }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format8_8_8_8 &&
+        number_fmt == AmdGpu::NumberFormat::Sint) {
+        return spv::ImageFormat::Rgba8i;
+    }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format32_32 &&
+        number_fmt == AmdGpu::NumberFormat::Sint) {
+        return spv::ImageFormat::Rg32i;
+    }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format16_16_16_16 &&
+        (number_fmt == AmdGpu::NumberFormat::Snorm ||
+         number_fmt == AmdGpu::NumberFormat::SnormNz)) {
+        return spv::ImageFormat::Rgba16Snorm;
+    }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format16_16_16_16 &&
+        number_fmt == AmdGpu::NumberFormat::Uint) {
+        return spv::ImageFormat::Rgba16ui;
+    }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format16_16_16_16 &&
+        number_fmt == AmdGpu::NumberFormat::Sint) {
+        return spv::ImageFormat::Rgba16i;
+    }
+    if (image.GetDataFmt() == AmdGpu::DataFormat::Format32_32_32_32 &&
+        number_fmt == AmdGpu::NumberFormat::Sint) {
+        return spv::ImageFormat::Rgba32i;
+    }
     UNREACHABLE_MSG("Unknown storage format data_format={}, num_format={}", image.GetDataFmt(),
                     number_fmt);
 }
