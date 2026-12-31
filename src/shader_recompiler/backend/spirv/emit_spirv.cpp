@@ -261,6 +261,42 @@ spv::ExecutionMode ExecutionMode(AmdGpu::TessellationPartitioning spacing) {
     UNREACHABLE_MSG("Tessellation spacing {}", magic_enum::enum_name(spacing));
 }
 
+const char* GetVertexSideEffectPrepassBlocker(const Info& info,
+                                             const RuntimeInfo& runtime_info) {
+    if (info.sw_stage != SwStage::Vertex || info.hw_stage != HwStage::Vertex) {
+        return "the shader is not the final hardware vertex stage";
+    }
+    if (runtime_info.sw.vs.is_indirect) {
+        return "indirect draws require per-draw index and instance mapping";
+    }
+    if (info.has_fetch_shader) {
+        return "the shader uses a fetch shader or vertex attributes";
+    }
+    if (info.uses_dma) {
+        return "the shader uses direct-memory-access operations";
+    }
+    if (info.shared_guest_segment.used_types != IR::Type::Void ||
+        info.shared_scratch_segment.used_types != IR::Type::Void) {
+        return "the shader uses graphics-stage shared memory";
+    }
+    if (info.uses_lane_id || info.uses_subgroup_id || info.uses_group_quad ||
+        info.uses_group_shuffle || info.uses_group_ballot || info.uses_shader_clock) {
+        return "the shader depends on subgroup or wave operations";
+    }
+
+    for (u32 index = 0; index < IR::NumAttributes; ++index) {
+        const auto attribute = static_cast<IR::Attribute>(index);
+        if (!info.loads.GetAny(attribute)) {
+            continue;
+        }
+        if (attribute != IR::Attribute::VertexId && attribute != IR::Attribute::InstanceId) {
+            return "the shader reads a graphics input other than vertex or instance ID";
+        }
+    }
+
+    return "static shader checks pass; draw-time index, base-offset, and instance checks remain";
+}
+
 void SetupCapabilities(const Info& info, const Profile& profile, const RuntimeInfo& runtime_info,
                        EmitContext& ctx) {
     const bool is_vertex_pipeline_stage =
@@ -268,19 +304,38 @@ void SetupCapabilities(const Info& info, const Profile& profile, const RuntimeIn
         info.sw_stage == SwStage::TessellationEval || info.sw_stage == SwStage::Geometry;
     if (is_vertex_pipeline_stage && !profile.supports_vertex_pipeline_stores_and_atomics) {
         bool has_storage_writes = false;
+        u32 written_buffer_count = 0;
+        u32 written_image_count = 0;
         for (const auto& buffer : info.buffers) {
-            has_storage_writes |= buffer.is_written;
+            if (buffer.is_written) {
+                has_storage_writes = true;
+                ++written_buffer_count;
+            }
         }
         for (const auto& image : info.images) {
-            has_storage_writes |= image.is_written;
+            if (image.is_written || image.is_atomic) {
+                has_storage_writes = true;
+                ++written_image_count;
+            }
         }
         if (has_storage_writes) {
-            LOG_WARNING(
-                Render_Recompiler,
-                "Shader {:#x} ({}) writes or atomically modifies a storage buffer/image, but the "
-                "Vulkan device does not support vertexPipelineStoresAndAtomics. This shader "
-                "requires a graphics-stage side-effect fallback that is not available yet.",
-                info.pgm_hash, magic_enum::enum_name(info.sw_stage));
+            if (info.sw_stage == SwStage::Vertex) {
+                LOG_WARNING(
+                    Render_Recompiler,
+                    "Shader {:#x} ({}) requires vertexPipelineStoresAndAtomics ({} writable "
+                    "storage buffers, {} writable/atomic storage images). A compute side-effect "
+                    "prepass is not enabled yet; initial prepass suitability: {}.",
+                    info.pgm_hash, magic_enum::enum_name(info.sw_stage), written_buffer_count,
+                    written_image_count, GetVertexSideEffectPrepassBlocker(info, runtime_info));
+            } else {
+                LOG_WARNING(
+                    Render_Recompiler,
+                    "Shader {:#x} ({}) requires vertexPipelineStoresAndAtomics ({} writable "
+                    "storage buffers, {} writable/atomic storage images). Tessellation and "
+                    "geometry-stage side-effect emulation is not implemented yet.",
+                    info.pgm_hash, magic_enum::enum_name(info.sw_stage), written_buffer_count,
+                    written_image_count);
+            }
         }
     }
 
