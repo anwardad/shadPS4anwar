@@ -322,10 +322,8 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
         .sparse_page_shift = sparse_page_shift,
         .support_int8 = instance.IsShaderInt8Supported(),
         .support_int16 = instance.IsShaderInt16Supported(),
-        .supports_storage_buffer_8bit_access =
-            instance.IsStorageBuffer8BitAccessSupported(),
-        .supports_storage_buffer_16bit_access =
-            instance.IsStorageBuffer16BitAccessSupported(),
+        .supports_storage_buffer_8bit_access = instance.IsStorageBuffer8BitAccessSupported(),
+        .supports_storage_buffer_16bit_access = instance.IsStorageBuffer16BitAccessSupported(),
         .support_int64 = instance.IsShaderInt64Supported(),
         .support_float16 = instance.IsShaderFloat16Supported(),
         .support_float64 = instance.IsShaderFloat64Supported(),
