@@ -443,6 +443,19 @@ bool Instance::CreateDevice() {
                  dynamic_state_3_features.extendedDynamicState3ColorWriteMask);
     }
     custom_border_color = add_extension(VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME);
+    vk::PhysicalDeviceCustomBorderColorFeaturesEXT custom_border_color_features{};
+    if (custom_border_color) {
+        const auto custom_border_color_feature_chain =
+            physical_device.getFeatures2<vk::PhysicalDeviceFeatures2,
+                                         vk::PhysicalDeviceCustomBorderColorFeaturesEXT>();
+        custom_border_color_features =
+            custom_border_color_feature_chain.get<vk::PhysicalDeviceCustomBorderColorFeaturesEXT>();
+        custom_border_color = custom_border_color_features.customBorderColors;
+    }
+    LOG_INFO(Render_Vulkan,
+             "Custom border color features: colors={}, without_format={}",
+             custom_border_color_features.customBorderColors,
+             custom_border_color_features.customBorderColorWithoutFormat);
     depth_clip_control = add_extension(VK_EXT_DEPTH_CLIP_CONTROL_EXTENSION_NAME);
     depth_clip_enable = add_extension(VK_EXT_DEPTH_CLIP_ENABLE_EXTENSION_NAME);
     vertex_input_dynamic_state = add_extension(VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME);
@@ -634,8 +647,9 @@ bool Instance::CreateDevice() {
         },
         // Extensions
         vk::PhysicalDeviceCustomBorderColorFeaturesEXT{
-            .customBorderColors = true,
-            .customBorderColorWithoutFormat = true,
+            .customBorderColors = custom_border_color_features.customBorderColors,
+            .customBorderColorWithoutFormat =
+                custom_border_color_features.customBorderColorWithoutFormat,
         },
         vk::PhysicalDeviceExtendedDynamicState3FeaturesEXT{
             .extendedDynamicState3ColorWriteMask =
