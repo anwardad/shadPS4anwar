@@ -506,6 +506,17 @@ bool Instance::CreateDevice() {
     if (!amd_shader_explicit_vertex_parameter) {
         fragment_shader_barycentric =
             add_extension(VK_KHR_FRAGMENT_SHADER_BARYCENTRIC_EXTENSION_NAME);
+        if (fragment_shader_barycentric) {
+            const auto barycentric_feature_chain =
+                physical_device.getFeatures2<vk::PhysicalDeviceFeatures2,
+                                             vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR>();
+            fragment_shader_barycentric =
+                barycentric_feature_chain
+                    .get<vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR>()
+                    .fragmentShaderBarycentric;
+        }
+        LOG_INFO(Render_Vulkan, "Fragment shader barycentric feature: {}",
+                 fragment_shader_barycentric);
     }
     provoking_vertex = add_extension(VK_EXT_PROVOKING_VERTEX_EXTENSION_NAME);
     vk::PhysicalDeviceProvokingVertexFeaturesEXT provoking_vertex_features{};
@@ -708,7 +719,7 @@ bool Instance::CreateDevice() {
                 list_restart_features.primitiveTopologyPatchListRestart,
         },
         vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR{
-            .fragmentShaderBarycentric = true,
+            .fragmentShaderBarycentric = fragment_shader_barycentric,
         },
         vk::PhysicalDeviceProvokingVertexFeaturesEXT{
             .provokingVertexLast = provoking_vertex_features.provokingVertexLast,
