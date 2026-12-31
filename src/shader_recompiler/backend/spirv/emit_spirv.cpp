@@ -313,13 +313,16 @@ const char* GetVertexSideEffectPrepassBlocker(const Info& info, const RuntimeInf
     }
     if (info.uses_buffer_atomics) {
         if (info.uses_buffer_atomic_return_values) {
-            return "the shader consumes a storage-buffer atomic result that cannot be forwarded from the compute prepass";
+            return "the shader consumes a storage-buffer atomic result that cannot be forwarded "
+                   "from the compute prepass";
         }
         if (info.uses_buffer_int64_atomics) {
-            return "the shader uses 64-bit storage-buffer atomics, which are not enabled by this fallback";
+            return "the shader uses 64-bit storage-buffer atomics, which are not enabled by this "
+                   "fallback";
         }
         if (info.uses_buffer_atomic_float_min_max) {
-            return "the shader uses floating-point min/max storage-buffer atomics, which are not enabled by this fallback";
+            return "the shader uses floating-point min/max storage-buffer atomics, which are not "
+                   "enabled by this fallback";
         }
     }
     if (info.uses_shader_barriers) {
