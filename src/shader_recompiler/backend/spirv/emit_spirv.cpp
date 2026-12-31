@@ -266,11 +266,19 @@ void SetupCapabilities(const Info& info, const Profile& profile, const RuntimeIn
     ctx.AddCapability(spv::Capability::Image1D);
     ctx.AddCapability(spv::Capability::Sampled1D);
     ctx.AddCapability(spv::Capability::ImageQuery);
-    ctx.AddCapability(spv::Capability::Int8);
-    ctx.AddCapability(spv::Capability::Int16);
+    if (profile.support_int8) {
+        ctx.AddCapability(spv::Capability::Int8);
+    }
+    if (profile.support_int16) {
+        ctx.AddCapability(spv::Capability::Int16);
+    }
     ctx.AddCapability(spv::Capability::Int64);
-    ctx.AddCapability(spv::Capability::StorageBuffer8BitAccess);
-    ctx.AddCapability(spv::Capability::StorageBuffer16BitAccess);
+    if (profile.support_int8 && profile.supports_storage_buffer_8bit_access) {
+        ctx.AddCapability(spv::Capability::StorageBuffer8BitAccess);
+    }
+    if (profile.support_int16 && profile.supports_storage_buffer_16bit_access) {
+        ctx.AddCapability(spv::Capability::StorageBuffer16BitAccess);
+    }
     if (info.uses_fp16) {
         ctx.AddCapability(spv::Capability::Float16);
     }
@@ -431,9 +439,6 @@ void DefineEntryPoint(const Info& info, const RuntimeInfo& runtime_info, EmitCon
             ctx.AddExecutionMode(main, spv::ExecutionMode::OriginLowerLeft);
         } else {
             ctx.AddExecutionMode(main, spv::ExecutionMode::OriginUpperLeft);
-        }
-        if (info.has_discard) {
-            ctx.AddCapability(spv::Capability::DemoteToHelperInvocation);
         }
         const bool stores_depth = info.stores.Get(IR::Attribute::Depth);
         if (stores_depth) {
