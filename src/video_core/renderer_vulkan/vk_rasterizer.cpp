@@ -211,12 +211,12 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset) {
         prepass_topology_supported = prepass_vertex_count % 3 == 0;
         break;
     case AmdGpu::PrimitiveType::LineStrip:
-        prepass_vertex_count = prepass_vertex_count >= 2 ? prepass_vertex_count : 0;
+        prepass_topology_supported = prepass_vertex_count >= 2;
         break;
     case AmdGpu::PrimitiveType::TriangleStrip:
     case AmdGpu::PrimitiveType::TriangleFan:
     case AmdGpu::PrimitiveType::Polygon:
-        prepass_vertex_count = prepass_vertex_count >= 3 ? prepass_vertex_count : 0;
+        prepass_topology_supported = prepass_vertex_count >= 3;
         break;
     default:
         prepass_topology_supported = false;

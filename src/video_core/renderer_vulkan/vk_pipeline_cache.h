@@ -99,8 +99,7 @@ public:
 
     const ComputePipeline* GetComputePipeline();
 
-    using Result =
-        std::tuple<const Shader::Info*, vk::ShaderModule, u64, const Program::Module*>;
+    using Result = std::tuple<const Shader::Info*, vk::ShaderModule, u64, const Program::Module*>;
     Result GetProgram(Shader::HwStage hw_stage, Shader::SwStage sw_stage,
                       const Shader::ShaderParams& params, Shader::Backend::Bindings& binding);
 

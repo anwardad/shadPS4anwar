@@ -15,7 +15,7 @@ ComputePipeline::ComputePipeline(const Instance& instance, Scheduler& scheduler,
                                  vk::PipelineCache pipeline_cache, ComputePipelineKey compute_key_,
                                  const Shader::Info& info_, vk::ShaderModule module,
                                  SerializationSupport& sdata, bool preloading /*=false*/,
-                                  bool require_subgroup_size /*=true*/)
+                                 bool require_subgroup_size /*=true*/)
     : Pipeline{instance, scheduler, desc_heap, profile, pipeline_cache, true},
       compute_key{compute_key_} {
     auto& info = stages[int(Shader::SwStage::Compute)];
@@ -26,9 +26,8 @@ ComputePipeline::ComputePipeline(const Instance& instance, Scheduler& scheduler,
         .requiredSubgroupSize = 64,
     };
     const vk::PipelineShaderStageCreateInfo shader_ci = {
-        .pNext = require_subgroup_size && instance.IsSubgroupSize64Supported()
-                     ? &subgroup_size_ci
-                     : nullptr,
+        .pNext = require_subgroup_size && instance.IsSubgroupSize64Supported() ? &subgroup_size_ci
+                                                                               : nullptr,
         .stage = vk::ShaderStageFlagBits::eCompute,
         .module = module,
         .pName = "main",

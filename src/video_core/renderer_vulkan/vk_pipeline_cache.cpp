@@ -590,8 +590,7 @@ bool PipelineCache::RefreshGraphicsStages() {
 
         const auto params = AmdGpu::GetParams(*pgm);
         std::tie(infos[stage_out_idx], modules[stage_out_idx], key.stage_hashes[stage_out_idx],
-                 program_modules[stage_out_idx]) =
-            GetProgram(stage_in, stage_out, params, binding);
+                 program_modules[stage_out_idx]) = GetProgram(stage_in, stage_out, params, binding);
         return true;
     };
 
@@ -673,14 +672,12 @@ bool PipelineCache::RefreshGraphicsStages() {
     const auto* vs_info = infos[vertex_stage];
     const auto* vs_modules = program_modules[vertex_stage];
     key.vertex_side_effect_prepass =
-        draw_indirect_params.allow_vertex_side_effect_prepass &&
-        !draw_indirect_params.is_indexed && !draw_indirect_params.is_indirect &&
-        !profile.supports_vertex_pipeline_stores_and_atomics &&
+        draw_indirect_params.allow_vertex_side_effect_prepass && !draw_indirect_params.is_indexed &&
+        !draw_indirect_params.is_indirect && !profile.supports_vertex_pipeline_stores_and_atomics &&
         regs.stage_enable.raw == AmdGpu::ShaderStageEnable::VgtStages::Vs && vs_modules &&
         vs_modules->vertex_side_effect_prepass_module &&
         vs_modules->vertex_side_effect_graphics_module &&
-        vs_modules->vertex_side_effect_prepass_info &&
-        vs_modules->vertex_side_effect_graphics_info;
+        vs_modules->vertex_side_effect_prepass_info && vs_modules->vertex_side_effect_graphics_info;
     if (vs_info && fetch_shader && !instance.IsVertexInputDynamicState()) {
         // Without vertex input dynamic state, the pipeline needs to specialize on format.
         // Stride will still be handled outside the pipeline using dynamic state.
