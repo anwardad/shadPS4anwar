@@ -307,9 +307,15 @@ void SetupCapabilities(const Info& info, const Profile& profile, const RuntimeIn
         ctx.AddCapability(spv::Capability::Float64);
     }
     if (info.has_storage_images) {
-        ctx.AddCapability(spv::Capability::StorageImageExtendedFormats);
-        ctx.AddCapability(spv::Capability::StorageImageReadWithoutFormat);
-        ctx.AddCapability(spv::Capability::StorageImageWriteWithoutFormat);
+        if (profile.supports_storage_image_extended_formats) {
+            ctx.AddCapability(spv::Capability::StorageImageExtendedFormats);
+        }
+        if (profile.supports_storage_image_read_without_format) {
+            ctx.AddCapability(spv::Capability::StorageImageReadWithoutFormat);
+        }
+        if (profile.supports_storage_image_write_without_format) {
+            ctx.AddCapability(spv::Capability::StorageImageWriteWithoutFormat);
+        }
         if (profile.supports_image_load_store_lod) {
             ctx.AddExtension("SPV_AMD_shader_image_load_store_lod");
             ctx.AddCapability(spv::Capability::ImageReadWriteLodAMD);
