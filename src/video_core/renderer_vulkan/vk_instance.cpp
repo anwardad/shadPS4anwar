@@ -505,6 +505,7 @@ bool Instance::CreateDevice() {
     };
 
     const auto vk11_features = feature_chain.get<vk::PhysicalDeviceVulkan11Features>();
+    storage_buffer_16bit_access = vk11_features.storageBuffer16BitAccess;
     vk12_features = feature_chain.get<vk::PhysicalDeviceVulkan12Features>();
     // vk13_features was queried above using the core or KHR structure for this API version.
     if (!vk12_features.bufferDeviceAddress) {
