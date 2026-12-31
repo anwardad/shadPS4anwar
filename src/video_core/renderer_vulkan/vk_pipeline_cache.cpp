@@ -834,8 +834,8 @@ std::optional<vk::ShaderModule> PipelineCache::ReplaceShader(vk::ShaderModule mo
                     d.destroyShaderModule(m.vertex_side_effect_graphics_module);
                 }
                 m.module = CompileSPV(spv_code, d);
-                m.vertex_side_effect_prepass_module = {};
-                m.vertex_side_effect_graphics_module = {};
+                m.vertex_side_effect_prepass_module = vk::ShaderModule{};
+                m.vertex_side_effect_graphics_module = vk::ShaderModule{};
                 m.vertex_side_effect_prepass_info.reset();
                 m.vertex_side_effect_graphics_info.reset();
                 new_module = m.module;
