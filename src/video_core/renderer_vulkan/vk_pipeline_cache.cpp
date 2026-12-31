@@ -742,7 +742,7 @@ vk::ShaderModule PipelineCache::CompileModule(Shader::Info& info, Shader::Runtim
 
     if (module_variants && !profile.supports_vertex_pipeline_stores_and_atomics &&
         info.sw_stage == SwStage::Vertex && !is_patched) {
-        auto prepass_binding = start_binding;
+        Shader::Backend::Bindings prepass_binding{};
         auto graphics_binding = start_binding;
         auto prepass_spv = Shader::Backend::SPIRV::EmitVertexSideEffectPrepassSPIRV(
             profile, runtime_info, ir_program, prepass_binding);
