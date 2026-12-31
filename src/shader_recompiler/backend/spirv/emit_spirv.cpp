@@ -308,6 +308,9 @@ const char* GetVertexSideEffectPrepassBlocker(const Info& info, const RuntimeInf
     if (info.uses_dma) {
         return "the shader uses direct-memory-access operations";
     }
+    if (info.uses_buffer_loads) {
+        return "the shader reads buffer data that may be changed by the compute prepass";
+    }
     if (info.uses_buffer_atomics) {
         if (info.uses_buffer_atomic_return_values) {
             return "the shader consumes a storage-buffer atomic result that cannot be forwarded from the compute prepass";
