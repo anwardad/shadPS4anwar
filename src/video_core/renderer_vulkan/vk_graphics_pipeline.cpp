@@ -8,8 +8,8 @@
 #include "common/assert.h"
 #include "shader_recompiler/backend/spirv/emit_spirv_discard_frag.h"
 #include "shader_recompiler/backend/spirv/emit_spirv_quad_rect.h"
-#include "video_core/renderer_vulkan/liverpool_to_vk.h"
 #include "shader_recompiler/info.h"
+#include "video_core/renderer_vulkan/liverpool_to_vk.h"
 #include "video_core/renderer_vulkan/vk_compute_pipeline.h"
 #include "video_core/renderer_vulkan/vk_graphics_pipeline.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
@@ -49,10 +49,8 @@ GraphicsPipeline::GraphicsPipeline(
         ASSERT(vertex_prepass_info && vertex_graphics_info);
         ASSERT(static_cast<bool>(vertex_prepass_module) &&
                static_cast<bool>(vertex_graphics_module));
-        vertex_side_effect_prepass_info =
-            std::make_unique<Shader::Info>(*vertex_prepass_info);
-        vertex_side_effect_graphics_info =
-            std::make_unique<Shader::Info>(*vertex_graphics_info);
+        vertex_side_effect_prepass_info = std::make_unique<Shader::Info>(*vertex_prepass_info);
+        vertex_side_effect_graphics_info = std::make_unique<Shader::Info>(*vertex_graphics_info);
         stages[u32(Shader::SwStage::Vertex)] = vertex_side_effect_graphics_info.get();
         ComputePipeline::SerializationSupport prepass_sdata{};
         vertex_side_effect_prepass = std::make_unique<ComputePipeline>(

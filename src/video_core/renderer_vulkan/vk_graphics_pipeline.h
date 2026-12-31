@@ -3,8 +3,8 @@
 
 #pragma once
 
-#include <boost/container/static_vector.hpp>
 #include <memory>
+#include <boost/container/static_vector.hpp>
 #include <xxhash.h>
 
 #include "shader_recompiler/frontend/fetch_shader.h"
