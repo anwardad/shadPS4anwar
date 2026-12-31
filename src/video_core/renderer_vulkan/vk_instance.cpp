@@ -446,6 +446,16 @@ bool Instance::CreateDevice() {
     depth_clip_control = add_extension(VK_EXT_DEPTH_CLIP_CONTROL_EXTENSION_NAME);
     depth_clip_enable = add_extension(VK_EXT_DEPTH_CLIP_ENABLE_EXTENSION_NAME);
     vertex_input_dynamic_state = add_extension(VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME);
+    if (vertex_input_dynamic_state) {
+        const vertex_input_feature_chain =
+            physical_device.getFeatures2<vk::PhysicalDeviceFeatures2,
+                                         vk::PhysicalDeviceVertexInputDynamicStateFeaturesEXT>();
+        vertex_input_dynamic_state =
+            vertex_input_feature_chain
+                .get<vk::PhysicalDeviceVertexInputDynamicStateFeaturesEXT>()
+                .vertexInputDynamicState;
+    }
+    LOG_INFO(Render_Vulkan, "Vertex input dynamic state feature: {}", vertex_input_dynamic_state);
     // Games excessively leave restart enabled with lists when it isn't actually needed, and it
     // slows down KosmicKrisp due to unrolling. Revisit if KosmicKrisp moves this to mesh shaders.
     list_restart = driver_id != vk::DriverId::eMesaKosmickrisp &&
@@ -644,7 +654,7 @@ bool Instance::CreateDevice() {
             .nullDescriptor = true,
         },
         vk::PhysicalDeviceVertexInputDynamicStateFeaturesEXT{
-            .vertexInputDynamicState = true,
+            .vertexInputDynamicState = vertex_input_dynamic_state,
         },
         vk::PhysicalDevicePrimitiveTopologyListRestartFeaturesEXT{
             .primitiveTopologyListRestart = list_restart_features.primitiveTopologyListRestart,
