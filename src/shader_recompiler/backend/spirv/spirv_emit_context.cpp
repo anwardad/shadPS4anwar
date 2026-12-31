@@ -495,6 +495,10 @@ void EmitContext::DefineInputs() {
         break;
     }
     case SwStage::Compute:
+        if (info.is_vertex_side_effect_prepass) {
+            global_invocation_id =
+                DefineVariable(U32[3], spv::BuiltIn::GlobalInvocationId, spv::StorageClass::Input);
+        }
         if (info.loads.GetAny(IR::Attribute::WorkgroupIndex) ||
             info.loads.GetAny(IR::Attribute::WorkgroupId)) {
             workgroup_id =
