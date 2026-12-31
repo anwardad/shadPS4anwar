@@ -313,8 +313,10 @@ bool Instance::CreateDevice() {
     shader_demote_to_helper_invocation = vk13_features.shaderDemoteToHelperInvocation;
     if (properties.apiVersion < VK_API_VERSION_1_3 &&
         supports_extension(VK_EXT_SHADER_DEMOTE_TO_HELPER_INVOCATION_EXTENSION_NAME)) {
-        const auto demote_features = physical_device.getFeatures2<
-            vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceShaderDemoteToHelperInvocationFeaturesEXT>();
+        const auto demote_features =
+            physical_device
+                .getFeatures2<vk::PhysicalDeviceFeatures2,
+                              vk::PhysicalDeviceShaderDemoteToHelperInvocationFeaturesEXT>();
         shader_demote_to_helper_invocation =
             demote_features.get<vk::PhysicalDeviceShaderDemoteToHelperInvocationFeaturesEXT>()
                 .shaderDemoteToHelperInvocation;
