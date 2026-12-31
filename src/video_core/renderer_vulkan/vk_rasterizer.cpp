@@ -196,8 +196,8 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset) {
     }
 
     const auto& regs = liverpool->regs;
-    const auto workgroup_limits =
-        instance.GetPhysicalDevice().getProperties().limits.maxComputeWorkGroupCount;
+    const auto physical_device_properties = instance.GetPhysicalDevice().getProperties();
+    const auto& workgroup_limits = physical_device_properties.limits.maxComputeWorkGroupCount;
     const u32 instance_count = regs.num_instances.NumInstances();
     u32 prepass_vertex_count = regs.num_indices;
     bool prepass_topology_supported = true;
