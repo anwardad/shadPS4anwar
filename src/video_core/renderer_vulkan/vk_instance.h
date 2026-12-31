@@ -188,6 +188,16 @@ public:
         return vertex_input_dynamic_state;
     }
 
+    /// Returns true when non-unit per-instance vertex attribute divisors are supported.
+    bool IsVertexAttributeInstanceRateDivisorSupported() const {
+        return vertex_attribute_instance_rate_divisor;
+    }
+
+    /// Returns true when zero per-instance vertex attribute divisors are supported.
+    bool IsVertexAttributeInstanceRateZeroDivisorSupported() const {
+        return vertex_attribute_instance_rate_zero_divisor;
+    }
+
     /// Returns true when VK_KHR_fragment_shader_barycentric is supported.
     bool IsFragmentShaderBarycentricSupported() const {
         return fragment_shader_barycentric;
@@ -588,6 +598,9 @@ private:
     bool dynamic_state_3{};
     bool depth_range_unrestricted{};
     bool vertex_input_dynamic_state{};
+    bool vertex_attribute_divisor_extension{};
+    bool vertex_attribute_instance_rate_divisor{};
+    bool vertex_attribute_instance_rate_zero_divisor{};
     bool list_restart{};
     bool provoking_vertex{};
     bool shader_stencil_export{};
