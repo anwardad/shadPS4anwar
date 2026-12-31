@@ -387,8 +387,8 @@ void EmitImageWrite(EmitContext& ctx, IR::Inst* inst, u32 handle, Id coords, Id 
 
         for (u32 mip = 0; mip < texture.num_bindings; ++mip) {
             ctx.AddLabel(mip_labels[mip]);
-            const Id image_ptr = ctx.OpAccessChain(single_image_ptr_type, texture.id,
-                                                    std::array{ctx.ConstU32(mip)});
+            const Id image_ptr =
+                ctx.OpAccessChain(single_image_ptr_type, texture.id, std::array{ctx.ConstU32(mip)});
             const Id image = ctx.OpLoad(texture.image_type, image_ptr);
             ctx.OpImageWrite(image, fixed_coords, texel, operands.mask, operands.operands);
             ctx.OpBranch(merge_label);
