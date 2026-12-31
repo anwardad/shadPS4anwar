@@ -691,6 +691,7 @@ vk::ShaderModule PipelineCache::CompileModule(Shader::Info& info, Shader::Runtim
     DumpShader(code, info.pgm_hash, info.hw_stage, perm_idx, "bin");
 
     const auto ir_program = Shader::TranslateProgram(code, pools, info, runtime_info, profile);
+    const auto start_binding = binding;
     auto spv = Shader::Backend::SPIRV::EmitSPIRV(profile, runtime_info, ir_program, binding);
     DumpShader(spv, info.pgm_hash, info.hw_stage, perm_idx, "spv");
 
@@ -716,8 +717,8 @@ vk::ShaderModule PipelineCache::CompileModule(Shader::Info& info, Shader::Runtim
 
     if (module_variants && !profile.supports_vertex_pipeline_stores_and_atomics &&
         info.sw_stage == SwStage::Vertex && !is_patched) {
-        auto prepass_binding = binding;
-        auto graphics_binding = binding;
+        auto prepass_binding = start_binding;
+        auto graphics_binding = start_binding;
         auto prepass_spv = Shader::Backend::SPIRV::EmitVertexSideEffectPrepassSPIRV(
             profile, runtime_info, ir_program, prepass_binding);
         auto graphics_spv = Shader::Backend::SPIRV::EmitVertexSideEffectGraphicsSPIRV(
@@ -747,8 +748,7 @@ vk::ShaderModule PipelineCache::CompileModule(Shader::Info& info, Shader::Runtim
             const auto prepass_name = fmt::format("{}_side_effect_prepass", name);
             const auto graphics_name = fmt::format("{}_side_effect_graphics", name);
             Vulkan::SetObjectName(instance.GetDevice(),
-                                  module_variants->vertex_side_effect_prepass_module,
-                                  prepass_name);
+                                  module_variants->vertex_side_effect_prepass_module, prepass_name);
             Vulkan::SetObjectName(instance.GetDevice(),
                                   module_variants->vertex_side_effect_graphics_module,
                                   graphics_name);
@@ -801,8 +801,8 @@ PipelineCache::Result PipelineCache::GetProgram(HwStage hw_stage, SwStage sw_sta
     if (it == program->modules.end()) {
         auto new_info = Shader::Info(hw_stage, sw_stage, params);
         Program::Module compiled_module{};
-        module = CompileModule(new_info, runtime_info, params.code, perm_idx, binding,
-                               &compiled_module);
+        module =
+            CompileModule(new_info, runtime_info, params.code, perm_idx, binding, &compiled_module);
         compiled_module.module = module;
 
         RegisterShaderMeta(info, spec.fetch_shader_data, spec, perm_hash, perm_idx);
@@ -827,6 +827,12 @@ std::optional<vk::ShaderModule> PipelineCache::ReplaceShader(vk::ShaderModule mo
             if (m.module == module) {
                 const auto& d = instance.GetDevice();
                 d.destroyShaderModule(m.module);
+                if (m.vertex_side_effect_prepass_module != vk::ShaderModule{}) {
+                    d.destroyShaderModule(m.vertex_side_effect_prepass_module);
+                }
+                if (m.vertex_side_effect_graphics_module != vk::ShaderModule{}) {
+                    d.destroyShaderModule(m.vertex_side_effect_graphics_module);
+                }
                 m.module = CompileSPV(spv_code, d);
                 m.vertex_side_effect_prepass_module = {};
                 m.vertex_side_effect_graphics_module = {};
