@@ -4,6 +4,7 @@
 #pragma once
 
 #include <boost/container/static_vector.hpp>
+#include <memory>
 #include <xxhash.h>
 
 #include "shader_recompiler/frontend/fetch_shader.h"
@@ -25,6 +26,7 @@ static constexpr u32 MaxVertexBufferCount = 32;
 class Instance;
 class Scheduler;
 class DescriptorHeap;
+class ComputePipeline;
 
 template <typename T>
 using VertexInputs = boost::container::static_vector<T, MaxVertexBufferCount>;
@@ -55,6 +57,7 @@ struct GraphicsPipelineKey {
         AmdGpu::ClipSpace clip_space : 1;
         AmdGpu::ProvokingVtxLast provoking_vtx_last : 1;
         u32 depth_clip_enable : 1;
+        u32 vertex_side_effect_prepass : 1;
     };
 
     GraphicsPipelineKey() {
@@ -91,7 +94,10 @@ public:
                      std::span<const Shader::RuntimeInfo, MaxShaderStages> runtime_infos,
                      const Shader::Gcn::FetchShaderData* fetch_shader,
                      std::span<const vk::ShaderModule> modules, SerializationSupport& sdata,
-                     bool preloading);
+                     bool preloading, const Shader::Info* vertex_prepass_info = nullptr,
+                     vk::ShaderModule vertex_prepass_module = vk::ShaderModule{},
+                     const Shader::Info* vertex_graphics_info = nullptr,
+                     vk::ShaderModule vertex_graphics_module = vk::ShaderModule{});
     ~GraphicsPipeline();
 
     const Shader::Gcn::FetchShaderData& GetFetchShader() const noexcept {
@@ -100,6 +106,10 @@ public:
 
     const GraphicsPipelineKey& GetGraphicsKey() const {
         return key;
+    }
+
+    const ComputePipeline* GetVertexSideEffectPrepass() const noexcept {
+        return vertex_side_effect_prepass.get();
     }
 
     /// Gets the attributes and bindings for vertex inputs.
@@ -115,6 +125,9 @@ private:
 private:
     GraphicsPipelineKey key;
     Shader::Gcn::FetchShaderData fetch_shader{};
+    std::unique_ptr<Shader::Info> vertex_side_effect_prepass_info{};
+    std::unique_ptr<Shader::Info> vertex_side_effect_graphics_info{};
+    std::unique_ptr<ComputePipeline> vertex_side_effect_prepass{};
 };
 
 struct ClipDistanceShaderKey {

@@ -404,9 +404,19 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
         LOG_INFO(Render_Vulkan, "Compiling graphics pipeline {:#x}", pipeline_hash);
 
         GraphicsPipeline::SerializationSupport sdata{};
+        const auto* variants = graphics_key.vertex_side_effect_prepass
+                                   ? program_modules[u32(SwStage::Vertex)]
+                                   : nullptr;
+        ASSERT(!graphics_key.vertex_side_effect_prepass ||
+               (variants && variants->vertex_side_effect_prepass_info &&
+                variants->vertex_side_effect_graphics_info));
         it.value() = std::make_unique<GraphicsPipeline>(
             instance, scheduler, desc_heap, profile, graphics_key, *pipeline_cache, infos,
-            runtime_infos, fetch_shader, modules, sdata, false);
+            runtime_infos, fetch_shader, modules, sdata, false,
+            variants ? &*variants->vertex_side_effect_prepass_info : nullptr,
+            variants ? variants->vertex_side_effect_prepass_module : vk::ShaderModule{},
+            variants ? &*variants->vertex_side_effect_graphics_info : nullptr,
+            variants ? variants->vertex_side_effect_graphics_module : vk::ShaderModule{});
 
         RegisterPipelineData(graphics_key, pipeline_hash, sdata);
         ++num_new_pipelines;
@@ -566,6 +576,7 @@ bool PipelineCache::RefreshGraphicsStages() {
         if (!regs.stage_enable.IsStageEnabled(stage_in_idx)) {
             key.stage_hashes[stage_out_idx] = 0;
             infos[stage_out_idx] = nullptr;
+            program_modules[stage_out_idx] = nullptr;
             return false;
         }
 
@@ -573,17 +584,20 @@ bool PipelineCache::RefreshGraphicsStages() {
         if (!pgm || !pgm->Address<u32*>()) {
             key.stage_hashes[stage_out_idx] = 0;
             infos[stage_out_idx] = nullptr;
+            program_modules[stage_out_idx] = nullptr;
             return false;
         }
 
         const auto params = AmdGpu::GetParams(*pgm);
-        std::tie(infos[stage_out_idx], modules[stage_out_idx], key.stage_hashes[stage_out_idx]) =
+        std::tie(infos[stage_out_idx], modules[stage_out_idx], key.stage_hashes[stage_out_idx],
+                 program_modules[stage_out_idx]) =
             GetProgram(stage_in, stage_out, params, binding);
         return true;
     };
 
     infos.fill(nullptr);
     modules.fill(nullptr);
+    program_modules.fill(nullptr);
 
     bind_stage(HwStage::Fragment, SwStage::Fragment);
 
@@ -655,7 +669,18 @@ bool PipelineCache::RefreshGraphicsStages() {
         return false;
     }
 
-    const auto* vs_info = infos[static_cast<u32>(SwStage::Vertex)];
+    const auto vertex_stage = static_cast<u32>(SwStage::Vertex);
+    const auto* vs_info = infos[vertex_stage];
+    const auto* vs_modules = program_modules[vertex_stage];
+    key.vertex_side_effect_prepass =
+        draw_indirect_params.allow_vertex_side_effect_prepass &&
+        !draw_indirect_params.is_indexed && !draw_indirect_params.is_indirect &&
+        !profile.supports_vertex_pipeline_stores_and_atomics &&
+        regs.stage_enable.raw == AmdGpu::ShaderStageEnable::VgtStages::Vs && vs_modules &&
+        vs_modules->vertex_side_effect_prepass_module &&
+        vs_modules->vertex_side_effect_graphics_module &&
+        vs_modules->vertex_side_effect_prepass_info &&
+        vs_modules->vertex_side_effect_graphics_info;
     if (vs_info && fetch_shader && !instance.IsVertexInputDynamicState()) {
         // Without vertex input dynamic state, the pipeline needs to specialize on format.
         // Stride will still be handled outside the pipeline using dynamic state.
@@ -677,7 +702,7 @@ bool PipelineCache::RefreshComputeKey() {
     Shader::Backend::Bindings binding{};
     const auto& cs_pgm = liverpool->GetCsRegs();
     const auto cs_params = AmdGpu::GetParams(cs_pgm);
-    std::tie(infos[0], modules[0], compute_key.value) =
+    std::tie(infos[0], modules[0], compute_key.value, program_modules[0]) =
         GetProgram(HwStage::Compute, SwStage::Compute, cs_params, binding);
     return true;
 }
@@ -782,7 +807,7 @@ PipelineCache::Result PipelineCache::GetProgram(HwStage hw_stage, SwStage sw_sta
         if (auto& fetch = program->modules[0].spec.fetch_shader_data; !fetch.Empty()) {
             fetch_shader = &fetch;
         }
-        return std::make_tuple(&program->info, module, perm_hash);
+        return std::make_tuple(&program->info, module, perm_hash, &program->modules.back());
     }
 
     auto& program = it_pgm.value();
@@ -816,7 +841,7 @@ PipelineCache::Result PipelineCache::GetProgram(HwStage hw_stage, SwStage sw_sta
     if (auto& fetch = program->modules[perm_idx].spec.fetch_shader_data; !fetch.Empty()) {
         fetch_shader = &fetch;
     }
-    return std::make_tuple(&program->info, module, perm_hash);
+    return std::make_tuple(&program->info, module, perm_hash, &program->modules[perm_idx]);
 }
 
 std::optional<vk::ShaderModule> PipelineCache::ReplaceShader(vk::ShaderModule module,

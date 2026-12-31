@@ -9,6 +9,8 @@
 #include "shader_recompiler/backend/spirv/emit_spirv_discard_frag.h"
 #include "shader_recompiler/backend/spirv/emit_spirv_quad_rect.h"
 #include "video_core/renderer_vulkan/liverpool_to_vk.h"
+#include "shader_recompiler/info.h"
+#include "video_core/renderer_vulkan/vk_compute_pipeline.h"
 #include "video_core/renderer_vulkan/vk_graphics_pipeline.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
@@ -33,7 +35,9 @@ GraphicsPipeline::GraphicsPipeline(
     vk::PipelineCache pipeline_cache, std::span<const Shader::Info*, MaxShaderStages> infos,
     std::span<const Shader::RuntimeInfo, MaxShaderStages> runtime_infos,
     const Shader::Gcn::FetchShaderData* fetch_shader_, std::span<const vk::ShaderModule> modules,
-    SerializationSupport& sdata, bool preloading)
+    SerializationSupport& sdata, bool preloading, const Shader::Info* vertex_prepass_info,
+    vk::ShaderModule vertex_prepass_module, const Shader::Info* vertex_graphics_info,
+    vk::ShaderModule vertex_graphics_module)
     : Pipeline{instance, scheduler, desc_heap, profile, pipeline_cache}, key{key_} {
     if (fetch_shader_) {
         fetch_shader = *fetch_shader_;
@@ -41,6 +45,21 @@ GraphicsPipeline::GraphicsPipeline(
 
     const vk::Device device = instance.GetDevice();
     std::ranges::copy(infos, stages.begin());
+    if (key.vertex_side_effect_prepass) {
+        ASSERT(vertex_prepass_info && vertex_graphics_info);
+        ASSERT(static_cast<bool>(vertex_prepass_module) &&
+               static_cast<bool>(vertex_graphics_module));
+        vertex_side_effect_prepass_info =
+            std::make_unique<Shader::Info>(*vertex_prepass_info);
+        vertex_side_effect_graphics_info =
+            std::make_unique<Shader::Info>(*vertex_graphics_info);
+        stages[u32(Shader::SwStage::Vertex)] = vertex_side_effect_graphics_info.get();
+        ComputePipeline::SerializationSupport prepass_sdata{};
+        vertex_side_effect_prepass = std::make_unique<ComputePipeline>(
+            instance, scheduler, desc_heap, profile, pipeline_cache,
+            ComputePipelineKey{key.stage_hashes[u32(Shader::SwStage::Vertex)]},
+            *vertex_side_effect_prepass_info, vertex_prepass_module, prepass_sdata, false, false);
+    }
     BuildDescSetLayout(preloading);
     const auto debug_str = GetDebugString();
 
@@ -176,7 +195,7 @@ GraphicsPipeline::GraphicsPipeline(
     if (infos[stage]) {
         shader_stages.emplace_back(vk::PipelineShaderStageCreateInfo{
             .stage = vk::ShaderStageFlagBits::eVertex,
-            .module = modules[stage],
+            .module = key.vertex_side_effect_prepass ? vertex_graphics_module : modules[stage],
             .pName = "main",
         });
     }

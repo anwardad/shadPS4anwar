@@ -196,9 +196,35 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset) {
     }
 
     const auto& regs = liverpool->regs;
-    const GraphicsPipeline* pipeline = pipeline_cache.GetGraphicsPipeline();
+    const auto workgroup_limits =
+        instance.GetPhysicalDevice().getProperties().limits.maxComputeWorkGroupCount;
+    const u32 instance_count = regs.num_instances.NumInstances();
+    const bool allow_vertex_side_effect_prepass =
+        !is_indexed && regs.index_offset == 0 && regs.num_indices <= workgroup_limits[0] &&
+        instance_count <= workgroup_limits[1];
+    const DrawIndirectParams draw_params = {
+        .is_indexed = is_indexed,
+        .allow_vertex_side_effect_prepass = allow_vertex_side_effect_prepass,
+    };
+    const GraphicsPipeline* pipeline = pipeline_cache.GetGraphicsPipeline(draw_params);
     if (!pipeline) {
         return;
+    }
+
+    if (const auto* prepass = pipeline->GetVertexSideEffectPrepass();
+        prepass && regs.num_indices != 0 && instance_count != 0) {
+        if (!BindResources(prepass)) {
+            return;
+        }
+        if (needs_barrier) {
+            runtime.FlushBarriers();
+        }
+        scheduler.EndRendering();
+        prepass->BindResources(set_writes, push_data);
+        const auto cmdbuf = scheduler.CommandBuffer();
+        cmdbuf.bindPipeline(vk::PipelineBindPoint::eCompute, prepass->Handle());
+        cmdbuf.dispatch(regs.num_indices, instance_count, 1);
+        ResetBindings(true);
     }
 
     PrepareRenderState(pipeline);
@@ -255,6 +281,7 @@ void Rasterizer::DrawIndirect(bool is_indexed, VAddr arg_address, u32 offset, u3
         .vertex_sgpr_offset = vertex_sgpr_offset,
         .instance_sgpr_offset = instance_sgpr_offset,
         .is_indirect = true,
+        .is_indexed = is_indexed,
     };
     const GraphicsPipeline* pipeline = pipeline_cache.GetGraphicsPipeline(params);
     if (!pipeline) {
