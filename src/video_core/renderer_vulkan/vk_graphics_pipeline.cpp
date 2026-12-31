@@ -498,8 +498,7 @@ void GraphicsPipeline::GetVertexInputs(
                        "Vertex attribute divisor {} requires "
                        "VK_EXT_vertex_attribute_divisor support",
                        divisor);
-            ASSERT_MSG(divisor != 0 ||
-                           instance.IsVertexAttributeInstanceRateZeroDivisorSupported(),
+            ASSERT_MSG(divisor != 0 || instance.IsVertexAttributeInstanceRateZeroDivisorSupported(),
                        "A zero vertex attribute divisor requires "
                        "vertexAttributeInstanceRateZeroDivisor support");
             divisors.push_back(vk::VertexInputBindingDivisorDescriptionEXT{
