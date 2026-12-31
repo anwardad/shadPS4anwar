@@ -199,9 +199,32 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset) {
     const auto workgroup_limits =
         instance.GetPhysicalDevice().getProperties().limits.maxComputeWorkGroupCount;
     const u32 instance_count = regs.num_instances.NumInstances();
+    u32 prepass_vertex_count = regs.num_indices;
+    bool prepass_topology_supported = true;
+    switch (regs.primitive_type) {
+    case AmdGpu::PrimitiveType::PointList:
+        break;
+    case AmdGpu::PrimitiveType::LineList:
+        prepass_topology_supported = prepass_vertex_count % 2 == 0;
+        break;
+    case AmdGpu::PrimitiveType::TriangleList:
+        prepass_topology_supported = prepass_vertex_count % 3 == 0;
+        break;
+    case AmdGpu::PrimitiveType::LineStrip:
+        prepass_vertex_count = prepass_vertex_count >= 2 ? prepass_vertex_count : 0;
+        break;
+    case AmdGpu::PrimitiveType::TriangleStrip:
+    case AmdGpu::PrimitiveType::TriangleFan:
+    case AmdGpu::PrimitiveType::Polygon:
+        prepass_vertex_count = prepass_vertex_count >= 3 ? prepass_vertex_count : 0;
+        break;
+    default:
+        prepass_topology_supported = false;
+        break;
+    }
     const bool allow_vertex_side_effect_prepass =
-        !is_indexed && regs.index_offset == 0 && regs.num_indices <= workgroup_limits[0] &&
-        instance_count <= workgroup_limits[1];
+        !is_indexed && prepass_topology_supported && regs.index_offset == 0 &&
+        prepass_vertex_count <= workgroup_limits[0] && instance_count <= workgroup_limits[1];
     const DrawIndirectParams draw_params = {
         .is_indexed = is_indexed,
         .allow_vertex_side_effect_prepass = allow_vertex_side_effect_prepass,
@@ -212,7 +235,7 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset) {
     }
 
     if (const auto* prepass = pipeline->GetVertexSideEffectPrepass();
-        prepass && regs.num_indices != 0 && instance_count != 0) {
+        prepass && prepass_vertex_count != 0 && instance_count != 0) {
         if (!BindResources(prepass)) {
             return;
         }
@@ -223,7 +246,7 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset) {
         prepass->BindResources(set_writes, push_data);
         const auto cmdbuf = scheduler.CommandBuffer();
         cmdbuf.bindPipeline(vk::PipelineBindPoint::eCompute, prepass->Handle());
-        cmdbuf.dispatch(regs.num_indices, instance_count, 1);
+        cmdbuf.dispatch(prepass_vertex_count, instance_count, 1);
         ResetBindings(true);
     }
 
