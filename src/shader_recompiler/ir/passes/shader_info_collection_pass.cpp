@@ -156,6 +156,16 @@ void Visit(Info& info, const IR::Inst& inst, Profile const& profile) {
     case IR::Opcode::ConvertF64U32:
         info.uses_fp64 = true;
         break;
+    case IR::Opcode::Barrier:
+    case IR::Opcode::WorkgroupMemoryBarrier:
+    case IR::Opcode::DeviceMemoryBarrier:
+    case IR::Opcode::SubgroupBarrier:
+        info.uses_shader_barriers = true;
+        break;
+    case IR::Opcode::EmitVertex:
+    case IR::Opcode::EmitPrimitive:
+        info.uses_stage_message = true;
+        break;
     case IR::Opcode::ImageWrite:
         info.has_storage_images = true;
         break;
