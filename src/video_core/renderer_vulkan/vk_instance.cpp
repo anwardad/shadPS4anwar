@@ -259,6 +259,12 @@ bool Instance::CreateDevice() {
              features.shaderStorageBufferArrayDynamicIndexing,
              features.shaderSampledImageArrayDynamicIndexing,
              features.shaderStorageImageArrayDynamicIndexing);
+    LOG_INFO(Render_Vulkan,
+             "Storage image features: extended formats={}, multisample={}, read without format={}, "
+             "write without format={}",
+             features.shaderStorageImageExtendedFormats, features.shaderStorageImageMultisample,
+             features.shaderStorageImageReadWithoutFormat,
+             features.shaderStorageImageWriteWithoutFormat);
 
     properties = physical_device.getProperties();
     const vk::StructureChain properties_chain = physical_device.getProperties2<
@@ -549,6 +555,10 @@ bool Instance::CreateDevice() {
                 .shaderImageGatherExtended = features.shaderImageGatherExtended,
                 .shaderStorageImageExtendedFormats = features.shaderStorageImageExtendedFormats,
                 .shaderStorageImageMultisample = features.shaderStorageImageMultisample,
+                .shaderStorageImageReadWithoutFormat =
+                    features.shaderStorageImageReadWithoutFormat,
+                .shaderStorageImageWriteWithoutFormat =
+                    features.shaderStorageImageWriteWithoutFormat,
                 // These core Vulkan features are independent of Vulkan 1.2 descriptor indexing
                 // features such as runtimeDescriptorArray and non-uniform indexing.
                 .shaderUniformBufferArrayDynamicIndexing =
