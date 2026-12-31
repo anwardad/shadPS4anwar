@@ -19,4 +19,9 @@ namespace Shader::Backend::SPIRV {
     const Profile& profile, const RuntimeInfo& runtime_info, const IR::Program& program,
     Bindings& binding);
 
+/// Emits the vertex graphics form with guest storage-buffer stores disabled and bindings readonly.
+[[nodiscard]] std::vector<u32> EmitVertexSideEffectGraphicsSPIRV(
+    const Profile& profile, const RuntimeInfo& runtime_info, const IR::Program& program,
+    Bindings& binding);
+
 } // namespace Shader::Backend::SPIRV
