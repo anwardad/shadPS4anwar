@@ -261,8 +261,7 @@ spv::ExecutionMode ExecutionMode(AmdGpu::TessellationPartitioning spacing) {
     UNREACHABLE_MSG("Tessellation spacing {}", magic_enum::enum_name(spacing));
 }
 
-const char* GetVertexSideEffectPrepassBlocker(const Info& info,
-                                             const RuntimeInfo& runtime_info) {
+const char* GetVertexSideEffectPrepassBlocker(const Info& info, const RuntimeInfo& runtime_info) {
     if (info.sw_stage != SwStage::Vertex || info.hw_stage != HwStage::Vertex) {
         return "the shader is not the final hardware vertex stage";
     }
