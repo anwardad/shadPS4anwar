@@ -37,6 +37,9 @@ struct Profile {
     bool support_fp32_signed_zero_inf_nan_preserve{};
     bool support_fp64_signed_zero_inf_nan_preserve{};
     bool supports_image_load_store_lod{};
+    bool supports_storage_image_extended_formats{};
+    bool supports_storage_image_read_without_format{};
+    bool supports_storage_image_write_without_format{};
     bool supports_native_cube_calc{};
     bool supports_trinary_minmax{};
     bool supports_buffer_fp32_atomic_min_max{};
