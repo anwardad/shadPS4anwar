@@ -413,13 +413,13 @@ public:
         OpBranch(loop_label);
 
         AddLabel(loop_label);
-        OpLoopMerge(merge_label, continue_label, spv::LoopControlMask::MaskNone);
         const Id old_value{OpAtomicLoad(U32[1], pointer, scope, semantics)};
         const Id replacement{OpBitwiseOr(
             U32[1], OpBitwiseAnd(U32[1], old_value, keep_mask), shifted_value)};
         const Id observed{OpAtomicCompareExchange(U32[1], pointer, scope, semantics, semantics,
                                                    replacement, old_value)};
         const Id stored{OpIEqual(U1[1], observed, old_value)};
+        OpLoopMerge(merge_label, continue_label, spv::LoopControlMask::MaskNone);
         OpBranchConditional(stored, merge_label, continue_label);
 
         AddLabel(continue_label);
