@@ -122,6 +122,25 @@ void Invoke(EmitContext& ctx, IR::Inst* inst) {
 }
 
 void EmitInst(EmitContext& ctx, IR::Inst* inst) {
+    if (ctx.info.is_vertex_side_effect_graphics_variant) {
+        switch (inst->GetOpcode()) {
+        case IR::Opcode::StoreBufferU8:
+        case IR::Opcode::StoreBufferU16:
+        case IR::Opcode::StoreBufferU32:
+        case IR::Opcode::StoreBufferU32x2:
+        case IR::Opcode::StoreBufferU32x3:
+        case IR::Opcode::StoreBufferU32x4:
+        case IR::Opcode::StoreBufferU64:
+        case IR::Opcode::StoreBufferF32:
+        case IR::Opcode::StoreBufferF32x2:
+        case IR::Opcode::StoreBufferF32x3:
+        case IR::Opcode::StoreBufferF32x4:
+        case IR::Opcode::StoreBufferFormatF32:
+            return;
+        default:
+            break;
+        }
+    }
     switch (inst->GetOpcode()) {
 #define OPCODE(name, result_type, ...)                                                             \
     case IR::Opcode::name:                                                                         \
