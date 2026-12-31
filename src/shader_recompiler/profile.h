@@ -16,6 +16,8 @@ struct Profile {
     u32 sparse_page_shift{};
     bool support_int8{};
     bool support_int16{};
+    bool supports_storage_buffer_8bit_access{};
+    bool supports_storage_buffer_16bit_access{};
     bool support_int64{};
     bool support_float16{};
     bool support_float64{};
