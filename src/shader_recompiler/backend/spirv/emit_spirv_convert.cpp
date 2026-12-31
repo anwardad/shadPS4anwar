@@ -34,7 +34,7 @@ Id ExtractS8(EmitContext& ctx, Id value) {
     return ctx.OpBitFieldSExtract(ctx.U32[1], value, ctx.u32_zero_value, ctx.ConstU32(8u));
 }
 
-Id ConvertFloatToS16(EmitContext& ctx, Id value, Id float_type) {
+Id ConvertFloatToS16(EmitContext& ctx, Id value) {
     if (ctx.profile.support_int16) {
         return ctx.OpSConvert(ctx.U32[1], ctx.OpConvertFToS(ctx.U16, value));
     }
@@ -50,11 +50,11 @@ Id ConvertFloatToU16(EmitContext& ctx, Id value) {
 } // Anonymous namespace
 
 Id EmitConvertS16F32(EmitContext& ctx, Id value) {
-    return ConvertFloatToS16(ctx, value, ctx.F32[1]);
+    return ConvertFloatToS16(ctx, value);
 }
 
 Id EmitConvertS16F64(EmitContext& ctx, Id value) {
-    return ConvertFloatToS16(ctx, value, ctx.F64[1]);
+    return ConvertFloatToS16(ctx, value);
 }
 
 Id EmitConvertS32F32(EmitContext& ctx, Id value) {
