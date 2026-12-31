@@ -344,9 +344,8 @@ public:
     SharedDefinition shared_scratch_def;
 
     Id EmitSharedMemoryAccess(const Id offset, PointerType pointer_type, bool is_scratch = false) {
-        const bool packed_narrow =
-            (pointer_type == PointerType::U8 && !profile.support_int8) ||
-            (pointer_type == PointerType::U16 && !profile.support_int16);
+        const bool packed_narrow = (pointer_type == PointerType::U8 && !profile.support_int8) ||
+                                   (pointer_type == PointerType::U16 && !profile.support_int16);
         const PointerSize pointer_size =
             packed_narrow ? PointerSize::B32 : GetPointerSize(pointer_type);
         const Id shift_id{ConstU32(static_cast<u32>(pointer_size))};
@@ -406,8 +405,8 @@ public:
         const Id mask{ConstU32(unshifted_mask)};
         const Id shifted_mask{OpShiftLeftLogical(U32[1], mask, shift)};
         const Id keep_mask{OpNot(U32[1], shifted_mask)};
-        const Id shifted_value{OpShiftLeftLogical(
-            U32[1], OpBitwiseAnd(U32[1], value, mask), shift)};
+        const Id shifted_value{
+            OpShiftLeftLogical(U32[1], OpBitwiseAnd(U32[1], value, mask), shift)};
 
         const Id loop_label{OpLabel()};
         const Id continue_label{OpLabel()};
@@ -416,10 +415,10 @@ public:
 
         AddLabel(loop_label);
         const Id old_value{OpAtomicLoad(U32[1], pointer, scope, semantics)};
-        const Id replacement{OpBitwiseOr(
-            U32[1], OpBitwiseAnd(U32[1], old_value, keep_mask), shifted_value)};
+        const Id replacement{
+            OpBitwiseOr(U32[1], OpBitwiseAnd(U32[1], old_value, keep_mask), shifted_value)};
         const Id observed{OpAtomicCompareExchange(U32[1], pointer, scope, semantics, semantics,
-                                                   replacement, old_value)};
+                                                  replacement, old_value)};
         const Id stored{OpIEqual(U1[1], observed, old_value)};
         OpLoopMerge(merge_label, continue_label, spv::LoopControlMask::MaskNone);
         OpBranchConditional(stored, merge_label, continue_label);
