@@ -447,7 +447,7 @@ bool Instance::CreateDevice() {
     depth_clip_enable = add_extension(VK_EXT_DEPTH_CLIP_ENABLE_EXTENSION_NAME);
     vertex_input_dynamic_state = add_extension(VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME);
     if (vertex_input_dynamic_state) {
-        const vertex_input_feature_chain =
+        const auto vertex_input_feature_chain =
             physical_device.getFeatures2<vk::PhysicalDeviceFeatures2,
                                          vk::PhysicalDeviceVertexInputDynamicStateFeaturesEXT>();
         vertex_input_dynamic_state =
