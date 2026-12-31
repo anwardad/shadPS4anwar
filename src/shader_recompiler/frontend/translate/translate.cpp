@@ -1038,7 +1038,13 @@ void Translator::SetDst16(const InstOperand& operand, const IR::U32F32& value) {
 
     const auto cast = [&](auto value) -> IR::U32 {
         if (value.Type() == IR::Type::F32) {
-            return ir.UConvert(32, ir.BitCast<IR::U16>(IR::F16{ir.FPConvert(16, value)}));
+            if (profile.support_float16) {
+                return ir.UConvert(32, ir.BitCast<IR::U16>(IR::F16{ir.FPConvert(16, value)}));
+            }
+            const IR::U32 packed = ir.Pack2x16(
+                AmdGpu::NumberFormat::Float,
+                ir.CompositeConstruct(IR::F32{value}, ir.Imm32(0.f)));
+            return ir.BitFieldExtract(packed, ir.Imm32(0U), ir.Imm32(16U));
         } else if (value.Type() == IR::Type::U32) {
             return value;
         } else {
