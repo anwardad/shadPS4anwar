@@ -256,11 +256,11 @@ bool Instance::CreateDevice() {
              "Optional shader features: float16={}, float64={}, int8={}, int16={}, int64={}",
              queried_vk12_features.shaderFloat16, features.shaderFloat64,
              queried_vk12_features.shaderInt8, features.shaderInt16, features.shaderInt64);
-    LOG_INFO(Render_Vulkan,
-             "Optional buffer features: storage 8-bit={}, storage 16-bit={}, buffer device address={}",
-             queried_vk12_features.storageBuffer8BitAccess,
-             queried_vk11_features.storageBuffer16BitAccess,
-             queried_vk12_features.bufferDeviceAddress);
+    LOG_INFO(
+        Render_Vulkan,
+        "Optional buffer features: storage 8-bit={}, storage 16-bit={}, buffer device address={}",
+        queried_vk12_features.storageBuffer8BitAccess,
+        queried_vk11_features.storageBuffer16BitAccess, queried_vk12_features.bufferDeviceAddress);
     LOG_INFO(Render_Vulkan, "Vertex pipeline storage writes and atomics: {}",
              features.vertexPipelineStoresAndAtomics);
     LOG_INFO(Render_Vulkan, "Sparse buffer support: binding={}, residency={}",
