@@ -17,8 +17,9 @@ Id EmitLoadSharedU16(EmitContext& ctx, IR::Inst* inst, Id offset) {
     if (ctx.profile.support_int16) {
         return ctx.OpLoad(ctx.U16, pointer);
     }
-    const Id word = ctx.OpAtomicLoad(
-        ctx.U32[1], pointer, ctx.ConstU32(static_cast<u32>(spv::Scope::Workgroup)), ctx.u32_zero_value);
+    const Id word =
+        ctx.OpAtomicLoad(ctx.U32[1], pointer, ctx.ConstU32(static_cast<u32>(spv::Scope::Workgroup)),
+                         ctx.u32_zero_value);
     const Id lane = ctx.OpBitwiseAnd(ctx.U32[1], offset, ctx.ConstU32(2u));
     const Id shift = ctx.OpShiftLeftLogical(ctx.U32[1], lane, ctx.ConstU32(3u));
     return ctx.OpBitFieldUExtract(ctx.U32[1], word, shift, ctx.ConstU32(16u));
