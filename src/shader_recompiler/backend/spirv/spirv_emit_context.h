@@ -344,9 +344,11 @@ public:
     SharedDefinition shared_scratch_def;
 
     Id EmitSharedMemoryAccess(const Id offset, PointerType pointer_type, bool is_scratch = false) {
-        const bool packed_u16 = pointer_type == PointerType::U16 && !profile.support_int16;
+        const bool packed_narrow =
+            (pointer_type == PointerType::U8 && !profile.support_int8) ||
+            (pointer_type == PointerType::U16 && !profile.support_int16);
         const PointerSize pointer_size =
-            packed_u16 ? PointerSize::B32 : GetPointerSize(pointer_type);
+            packed_narrow ? PointerSize::B32 : GetPointerSize(pointer_type);
         const Id shift_id{ConstU32(static_cast<u32>(pointer_size))};
         const Id index{OpShiftRightLogical(U32[1], offset, shift_id)};
         const SharedDefinition& def = is_scratch ? shared_scratch_def : shared_guest_def;
