@@ -692,8 +692,36 @@ bool PipelineCache::RefreshGraphicsStages() {
         !draw_indirect_params.is_indirect && !profile.supports_vertex_pipeline_stores_and_atomics &&
         regs.stage_enable.raw == AmdGpu::ShaderStageEnable::VgtStages::Vs && vs_modules &&
         vs_modules->vertex_side_effect_prepass_module &&
-        vs_modules->vertex_side_effect_graphics_module &&
-        vs_modules->vertex_side_effect_prepass_info && vs_modules->vertex_side_effect_graphics_info;
+        vs_modules->vertex_side_effect_graphics_module && vs_modules->vertex_side_effect_prepass_info &&
+        vs_modules->vertex_side_effect_graphics_info;
+
+    if (!profile.supports_vertex_pipeline_stores_and_atomics) {
+        for (u32 stage_idx = u32(SwStage::TessellationControl);
+             stage_idx <= u32(SwStage::Geometry); ++stage_idx) {
+            const auto* stage_info = infos[stage_idx];
+            if (!stage_info) {
+                continue;
+            }
+            const bool has_storage_side_effects =
+                stage_info->uses_buffer_atomics ||
+                std::ranges::any_of(stage_info->buffers, [](const auto& buffer) {
+                    return buffer.is_written;
+                }) ||
+                std::ranges::any_of(stage_info->images, [](const auto& image) {
+                    return image.is_written || image.is_atomic;
+                });
+            if (!has_storage_side_effects ||
+                (stage_idx == u32(SwStage::Vertex) && key.vertex_side_effect_prepass)) {
+                continue;
+            }
+            LOG_WARNING(Render_Vulkan,
+                        "Skipping graphics pipeline: logical stage {} shader {:#x} requires "
+                        "vertexPipelineStoresAndAtomics and has no safe fallback",
+                        stage_idx, stage_info->pgm_hash);
+            return false;
+        }
+    }
+
     if (vs_info && fetch_shader && !instance.IsVertexInputDynamicState()) {
         // Without vertex input dynamic state, the pipeline needs to specialize on format.
         // Stride will still be handled outside the pipeline using dynamic state.
