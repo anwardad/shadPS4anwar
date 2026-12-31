@@ -368,6 +368,9 @@ void EmitImageWrite(EmitContext& ctx, IR::Inst* inst, u32 handle, Id coords, Id 
 
         // A per-invocation LOD is not necessarily dynamically uniform. Select a statically
         // indexed descriptor in control flow instead of requiring non-uniform descriptor indexing.
+        const Id single_image_ptr_type =
+            ctx.TypePointer(spv::StorageClass::UniformConstant, texture.image_type);
+        const Id texel = texture.is_integer ? ctx.OpBitcast(color_type, color) : color;
         const Id merge_label = ctx.OpLabel();
         const Id default_label = ctx.OpLabel();
         std::vector<Sirit::Literal> mip_literals;
@@ -382,9 +385,6 @@ void EmitImageWrite(EmitContext& ctx, IR::Inst* inst, u32 handle, Id coords, Id 
         ctx.OpSelectionMerge(merge_label, spv::SelectionControlMask::MaskNone);
         ctx.OpSwitch(lod, default_label, mip_literals, mip_labels);
 
-        const Id single_image_ptr_type =
-            ctx.TypePointer(spv::StorageClass::UniformConstant, texture.image_type);
-        const Id texel = texture.is_integer ? ctx.OpBitcast(color_type, color) : color;
         for (u32 mip = 0; mip < texture.num_bindings; ++mip) {
             ctx.AddLabel(mip_labels[mip]);
             const Id image_ptr = ctx.OpAccessChain(single_image_ptr_type, texture.id,
