@@ -138,6 +138,7 @@ private:
     friend class VideoCore::BufferCache;
 
     const Instance& instance;
+    const std::array<u32, 2> max_compute_work_group_count;
     Scheduler& scheduler;
     Runtime& runtime;
     VideoCore::PageManager page_manager;

@@ -35,9 +35,16 @@ static Shader::PushData MakeUserData(const AmdGpu::Regs& regs) {
     return push_data;
 }
 
+static std::array<u32, 2> GetMaxComputeWorkGroupCount(const Instance& instance) {
+    const auto limits = instance.GetPhysicalDevice().getProperties().limits;
+    return {limits.maxComputeWorkGroupCount[0], limits.maxComputeWorkGroupCount[1]};
+}
+
 Rasterizer::Rasterizer(const Instance& instance_, Scheduler& scheduler_, Runtime& runtime_,
                        AmdGpu::Liverpool* liverpool_)
-    : instance{instance_}, scheduler{scheduler_}, runtime{runtime_}, page_manager{this},
+    : instance{instance_},
+      max_compute_work_group_count{GetMaxComputeWorkGroupCount(instance_)},
+      scheduler{scheduler_}, runtime{runtime_}, page_manager{this},
       buffer_cache{instance, scheduler, runtime, liverpool_, texture_cache, page_manager},
       texture_cache{instance, scheduler, runtime, liverpool_, buffer_cache, page_manager},
       liverpool{liverpool_}, memory{Core::Memory::Instance()},
@@ -196,8 +203,7 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset) {
     }
 
     const auto& regs = liverpool->regs;
-    const auto physical_device_properties = instance.GetPhysicalDevice().getProperties();
-    const auto& workgroup_limits = physical_device_properties.limits.maxComputeWorkGroupCount;
+    const auto& workgroup_limits = max_compute_work_group_count;
     const u32 instance_count = regs.num_instances.NumInstances();
     u32 prepass_vertex_count = regs.num_indices;
     bool prepass_topology_supported = true;
@@ -586,8 +592,8 @@ void Rasterizer::BindVertexBuffers(const GraphicsPipeline* pipeline) {
     VertexInputs<vk::DeviceSize> host_strides;
     for (const auto& buffer : guest_buffers) {
         if (buffer.base_address != 0 && buffer.GetSize() > 0) {
-            auto host_buffer_info = std::ranges::upper_bound(
-                ranges_merged, buffer.base_address, {}, &BufferRange::base_address);
+            auto host_buffer_info = std::ranges::upper_bound(ranges_merged, buffer.base_address, {},
+                                                                     &BufferRange::base_address);
             ASSERT(host_buffer_info != ranges_merged.begin());
             --host_buffer_info;
             ASSERT(buffer.base_address < host_buffer_info->end_address);
