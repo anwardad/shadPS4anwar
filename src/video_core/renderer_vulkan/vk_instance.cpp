@@ -508,8 +508,9 @@ bool Instance::CreateDevice() {
             add_extension(VK_KHR_FRAGMENT_SHADER_BARYCENTRIC_EXTENSION_NAME);
         if (fragment_shader_barycentric) {
             const auto barycentric_feature_chain =
-                physical_device.getFeatures2<vk::PhysicalDeviceFeatures2,
-                                             vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR>();
+                physical_device
+                    .getFeatures2<vk::PhysicalDeviceFeatures2,
+                                  vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR>();
             fragment_shader_barycentric =
                 barycentric_feature_chain
                     .get<vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR>()
