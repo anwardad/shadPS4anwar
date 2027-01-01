@@ -656,8 +656,9 @@ void BufferCache::SubmitPendingArenaBinds(Vulkan::SubmitInfo& info) {
         return;
     }
 
-    std::vector<vk::SparseBufferMemoryBindInfo> buffer_binds;
-    buffer_binds.reserve(pending_binds.size());
+    // Sparse updates usually touch only one or two arenas. Keep those bind records inline
+    // instead of allocating a temporary heap buffer for every sparse-bind submission.
+    boost::container::small_vector<vk::SparseBufferMemoryBindInfo, 4> buffer_binds;
 
     for (const auto& binds : pending_binds) {
         buffer_binds.emplace_back(vk::SparseBufferMemoryBindInfo{
