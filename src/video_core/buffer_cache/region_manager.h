@@ -173,12 +173,9 @@ public:
             if (state[start_word] & start_mask) {
                 return true;
             }
-            for (s64 i = start_word + 1; i < end_word; ++i) {
-                if (state[i]) {
-                    return true;
-                }
-            }
-            return state[end_word] & end_mask;
+            const u64 interior_mask =
+                (u64{1} << end_word) - (u64{2} << start_word);
+            return (state.set_summary & interior_mask) || (state[end_word] & end_mask);
         }
     }
 
