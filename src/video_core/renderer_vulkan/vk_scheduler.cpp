@@ -8,6 +8,8 @@
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 
+#include <boost/container/small_vector.hpp>
+
 namespace Vulkan {
 
 std::mutex Scheduler::submit_mutex;
@@ -208,8 +210,9 @@ void Scheduler::SubmitExecution(SubmitInfo& info) {
 
     EndSession();
 
-    std::vector<vk::CommandBuffer> cmd_buffers;
-    cmd_buffers.reserve(sessions.size() * 2);
+    // Most submissions contain only the current primary command buffer and sometimes an upload
+    // buffer. Keep this common case in inline storage to avoid a heap allocation per submission.
+    boost::container::small_vector<vk::CommandBuffer, 4> cmd_buffers;
 
     for (const auto& session : sessions) {
         if (session.upload) {
