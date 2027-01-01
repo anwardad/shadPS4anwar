@@ -42,8 +42,7 @@ static std::array<u32, 2> GetMaxComputeWorkGroupCount(const Instance& instance) 
 
 Rasterizer::Rasterizer(const Instance& instance_, Scheduler& scheduler_, Runtime& runtime_,
                        AmdGpu::Liverpool* liverpool_)
-    : instance{instance_},
-      max_compute_work_group_count{GetMaxComputeWorkGroupCount(instance_)},
+    : instance{instance_}, max_compute_work_group_count{GetMaxComputeWorkGroupCount(instance_)},
       scheduler{scheduler_}, runtime{runtime_}, page_manager{this},
       buffer_cache{instance, scheduler, runtime, liverpool_, texture_cache, page_manager},
       texture_cache{instance, scheduler, runtime, liverpool_, buffer_cache, page_manager},
@@ -593,7 +592,7 @@ void Rasterizer::BindVertexBuffers(const GraphicsPipeline* pipeline) {
     for (const auto& buffer : guest_buffers) {
         if (buffer.base_address != 0 && buffer.GetSize() > 0) {
             auto host_buffer_info = std::ranges::upper_bound(ranges_merged, buffer.base_address, {},
-                                                                     &BufferRange::base_address);
+                                                             &BufferRange::base_address);
             ASSERT(host_buffer_info != ranges_merged.begin());
             --host_buffer_info;
             ASSERT(buffer.base_address < host_buffer_info->end_address);

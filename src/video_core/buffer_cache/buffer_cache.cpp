@@ -416,11 +416,22 @@ const Buffer* BufferCache::GetArena(u64 first_block, u64 last_block) {
         // Old arenas may still be referenced by other pages or by commands in flight. Retire
         // them only when no address-space page references them, and defer destruction until the
         // copies and any previously recorded draws using those buffers have completed.
+        // Dense arenas cover at most two address-space pages. Check only their own
+        // slots instead of scanning the entire guest address space for remaining references.
         const auto retire_if_unreferenced = [&](const Buffer* old_arena) {
-            if (old_arena && std::ranges::find(address_space, old_arena) == address_space.end()) {
-                scheduler.DeferOperation(
-                    [old_arena] { (void)Buffer{std::move(*const_cast<Buffer*>(old_arena))}; });
+            if (!old_arena) {
+                return;
             }
+            const u64 old_first_page = old_arena->cpu_addr >> arena_page_bits;
+            const u64 old_last_page =
+                (old_arena->cpu_addr + old_arena->size_bytes - 1) >> arena_page_bits;
+            for (u64 page = old_first_page; page <= old_last_page; ++page) {
+                if (address_space[page] == old_arena) {
+                    return;
+                }
+            }
+            scheduler.DeferOperation(
+                [old_arena] { (void)Buffer{std::move(*const_cast<Buffer*>(old_arena))}; });
         };
         retire_if_unreferenced(first_arena);
         retire_if_unreferenced(last_arena);
