@@ -586,12 +586,11 @@ void Rasterizer::BindVertexBuffers(const GraphicsPipeline* pipeline) {
     VertexInputs<vk::DeviceSize> host_strides;
     for (const auto& buffer : guest_buffers) {
         if (buffer.base_address != 0 && buffer.GetSize() > 0) {
-            const auto host_buffer_info =
-                std::ranges::find_if(ranges_merged, [&](const BufferRange& range) {
-                    return buffer.base_address >= range.base_address &&
-                           buffer.base_address < range.end_address;
-                });
-            ASSERT(host_buffer_info != ranges_merged.cend());
+            auto host_buffer_info = std::ranges::upper_bound(
+                ranges_merged, buffer.base_address, {}, &BufferRange::base_address);
+            ASSERT(host_buffer_info != ranges_merged.begin());
+            --host_buffer_info;
+            ASSERT(buffer.base_address < host_buffer_info->end_address);
             host_buffers.emplace_back(host_buffer_info->buffer->Handle());
             host_offsets.push_back(host_buffer_info->offset + buffer.base_address -
                                    host_buffer_info->base_address);
