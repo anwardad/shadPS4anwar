@@ -503,6 +503,7 @@ static bool IsAllowedOffsetInstruction(const IR::Inst* inst) {
     case IR::Opcode::UMax32:
     case IR::Opcode::BitFieldUExtract:
     case IR::Opcode::ReadFirstLane:
+    case IR::Opcode::Phi:
         return true;
     default:
         return false;
@@ -569,6 +570,22 @@ static bool ComputeOffset(Xbyak::CodeGenerator& c, Xbyak::Reg32 reg, PassInfo& p
             ABORT_ON_FAILURE(ComputeOffset(c, reg, pass_info, inst->Arg(0)));
         }
         return true;
+    case IR::Opcode::Phi: {
+        if (inst->NumArgs() == 0) {
+            return false;
+        }
+        const IR::Value common_value = inst->Arg(0);
+        const u32 common_value_number = pass_info.gvn_table.GetValueNumber(common_value);
+        for (size_t i = 1; i < inst->NumArgs(); ++i) {
+            if (pass_info.gvn_table.GetValueNumber(inst->Arg(i)) != common_value_number) {
+                return false;
+            }
+        }
+        // All paths produce the same SRT offset, so selecting any incoming value
+        // is equivalent and does not require reproducing the shader's control flow.
+        ABORT_ON_FAILURE(ComputeOffset(c, reg, pass_info, common_value));
+        return true;
+    }
     default:
         LOG_ERROR(Render_Recompiler, "Unexpected instruction for offset computation, {}",
                   magic_enum::enum_name(inst->GetOpcode()));
