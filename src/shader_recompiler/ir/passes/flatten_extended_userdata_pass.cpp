@@ -583,14 +583,14 @@ static bool ComputeOffset(Xbyak::CodeGenerator& c, Xbyak::Reg32 reg, PassInfo& p
                           inst->GetParent()->po_index, inst->NumArgs());
                 for (size_t arg_index = 0; arg_index < inst->NumArgs(); ++arg_index) {
                     const IR::Value incoming = inst->Arg(arg_index);
-                    const u32 incoming_value_number =
-                        pass_info.gvn_table.GetValueNumber(incoming);
+                    const u32 incoming_value_number = pass_info.gvn_table.GetValueNumber(incoming);
                     const IR::Block* predecessor = inst->PhiBlock(arg_index);
                     if (incoming.IsImmediate()) {
-                        LOG_ERROR(Render_Recompiler,
-                                  "  SRT Phi input {} from block {} is immediate {:#x} (value number {})",
-                                  arg_index, predecessor->po_index, incoming.U32(),
-                                  incoming_value_number);
+                        LOG_ERROR(
+                            Render_Recompiler,
+                            "  SRT Phi input {} from block {} is immediate {:#x} (value number {})",
+                            arg_index, predecessor->po_index, incoming.U32(),
+                            incoming_value_number);
                     } else if (const auto* incoming_inst = incoming.TryInst()) {
                         LOG_ERROR(Render_Recompiler,
                                   "  SRT Phi input {} from block {} is {} defined in block {} "
