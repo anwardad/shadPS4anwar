@@ -620,11 +620,14 @@ static bool ComputeOffset(Xbyak::CodeGenerator& c, Xbyak::Reg32 reg, PassInfo& p
 }
 
 static inline bool PushPtr(Xbyak::CodeGenerator& c, PassInfo& pass_info, const IR::Value& off_dw) {
-    c.push(rdi);
     if (off_dw.IsImmediate()) {
+        c.push(rdi);
         c.mov(rdi, ptr[rdi + (off_dw.U32() << 2)]);
     } else {
+        // Compute the offset before saving rdi. If this fails, the caller must not
+        // leave an unmatched push in the generated SRT walker.
         ABORT_ON_FAILURE(ComputeOffset(c, r10d, pass_info, off_dw));
+        c.push(rdi);
         c.shl(r10d, 2);
         c.mov(r10d, r10d);
         c.mov(rdi, ptr[rdi + r10]);
