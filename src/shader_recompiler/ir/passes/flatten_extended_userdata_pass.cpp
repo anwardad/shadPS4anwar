@@ -592,12 +592,13 @@ static bool ComputeOffset(Xbyak::CodeGenerator& c, Xbyak::Reg32 reg, PassInfo& p
                             arg_index, predecessor->po_index, incoming.U32(),
                             incoming_value_number);
                     } else if (const auto* incoming_inst = incoming.TryInst()) {
-                        LOG_ERROR(Render_Recompiler,
-                                  "  SRT Phi input {} from block {} is {} defined in block {} "
-                                  "(value number {})",
-                                  arg_index, predecessor->po_index,
-                                  magic_enum::enum_name(incoming_inst->GetOpcode()),
-                                  incoming_inst->GetParent()->po_index, incoming_value_number);
+                        LOG_ERROR(
+                            Render_Recompiler,
+                            "  SRT Phi input {} from block {} is {} defined in block {} "
+                            "(value number {})",
+                            arg_index, predecessor->po_index,
+                            magic_enum::enum_name(incoming_inst->GetOpcode()),
+                            incoming_inst->GetParent()->po_index, incoming_value_number);
                     }
                 }
                 return false;
