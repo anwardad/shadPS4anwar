@@ -232,8 +232,7 @@ static void LogInvalidSharpFetch(const Info& info, const IR::Inst& user,
             continue;
         }
         LOG_WARNING(Render_Recompiler, "  {} sharp dword {} comes from {} in block {}", sharp_type,
-                    i, magic_enum::enum_name(source->GetOpcode()),
-                    source->GetParent()->po_index);
+                    i, magic_enum::enum_name(source->GetOpcode()), source->GetParent()->po_index);
     }
 }
 
@@ -365,8 +364,7 @@ void PatchImageSharp(const ResourceDiscovery& resource, Info& info, Descriptors&
 
     if (inst.GetOpcode() == IR::Opcode::ImageSampleRaw) {
         auto& lod_prod = resource.sharps[1].post_op_data.lod_prod;
-        const auto sampler_sharp_fetch =
-            ConstructSharpFetch<AmdGpu::Sampler>(resource.sharps[1]);
+        const auto sampler_sharp_fetch = ConstructSharpFetch<AmdGpu::Sampler>(resource.sharps[1]);
         LogInvalidSharpFetch(info, inst, resource.sharps[1], sampler_sharp_fetch, "sampler");
 
         const u32 sampler_binding = descriptors.Add(SamplerResource{
