@@ -208,12 +208,44 @@ SharpFetch<T> ConstructSharpFetch(const SharpReference& sharp) {
     return sharp_fetch;
 }
 
+template <typename T>
+static void LogInvalidSharpFetch(const Info& info, const IR::Inst& user,
+                                 const SharpReference& sharp, const SharpFetch<T>& fetch,
+                                 std::string_view sharp_type) {
+    if (fetch.summary != SharpFetch<T>::Summary::Invalid) {
+        return;
+    }
+
+    LOG_WARNING(Render_Recompiler,
+                "Dynamic {} sharp is not available for shader {:#x}, operation {} in block {}",
+                sharp_type, info.pgm_hash, magic_enum::enum_name(user.GetOpcode()),
+                user.GetParent()->po_index);
+    for (u32 i = 0; i < sharp.num_dwords; ++i) {
+        const IR::Value dword = sharp.dwords[i];
+        if (dword.IsImmediate()) {
+            LOG_WARNING(Render_Recompiler, "  {} sharp dword {} is immediate {:#x}", sharp_type, i,
+                        dword.U32());
+            continue;
+        }
+        const IR::Inst* source = dword.TryInst();
+        if (!source) {
+            continue;
+        }
+        LOG_WARNING(Render_Recompiler, "  {} sharp dword {} comes from {} in block {}", sharp_type,
+                    i, magic_enum::enum_name(source->GetOpcode()),
+                    source->GetParent()->po_index);
+    }
+}
+
 void PatchBufferSharp(const ResourceDiscovery& resource, Info& info, Descriptors& descriptors,
                       const Profile& profile) {
     IR::Inst& inst = *resource.user;
 
+    const auto sharp_fetch = ConstructSharpFetch<AmdGpu::Buffer>(resource.sharps[0]);
+    LogInvalidSharpFetch(info, inst, resource.sharps[0], sharp_fetch, "buffer");
+
     const u32 buffer_binding = descriptors.Add(BufferResource{
-        .sharp_fetch = ConstructSharpFetch<AmdGpu::Buffer>(resource.sharps[0]),
+        .sharp_fetch = sharp_fetch,
         .used_types = BufferDataType(inst, profile),
         .buffer_type = BufferType::Guest,
         .is_written = IsBufferStore(inst),
@@ -241,8 +273,11 @@ void PatchImageSharp(const ResourceDiscovery& resource, Info& info, Descriptors&
     // need fallback (TODO is this 100% true?)
     const bool needs_mip_storage_fallback =
         inst_info.has_lod && is_written && !profile.supports_image_load_store_lod;
+    const auto image_sharp_fetch = ConstructSharpFetch<AmdGpu::Image>(resource.sharps[0]);
+    LogInvalidSharpFetch(info, inst, resource.sharps[0], image_sharp_fetch, "image");
+
     ImageResource image_res = {
-        .sharp_fetch = ConstructSharpFetch<AmdGpu::Image>(resource.sharps[0]),
+        .sharp_fetch = image_sharp_fetch,
         .is_depth = bool(inst_info.is_depth),
         .is_atomic = is_atomic,
         .is_array = bool(inst_info.is_array),
@@ -330,8 +365,12 @@ void PatchImageSharp(const ResourceDiscovery& resource, Info& info, Descriptors&
 
     if (inst.GetOpcode() == IR::Opcode::ImageSampleRaw) {
         auto& lod_prod = resource.sharps[1].post_op_data.lod_prod;
+        const auto sampler_sharp_fetch =
+            ConstructSharpFetch<AmdGpu::Sampler>(resource.sharps[1]);
+        LogInvalidSharpFetch(info, inst, resource.sharps[1], sampler_sharp_fetch, "sampler");
+
         const u32 sampler_binding = descriptors.Add(SamplerResource{
-            .sharp_fetch = ConstructSharpFetch<AmdGpu::Sampler>(resource.sharps[1]),
+            .sharp_fetch = sampler_sharp_fetch,
             .post_op = resource.sharps[1].post_op,
             .post_op_tsharp_dw3_off =
                 lod_prod.IsEmpty() ? UNKNOWN_LOCATION : SharpLocationFromSource(lod_prod.Inst()),
