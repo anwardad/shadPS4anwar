@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <unordered_map>
+#include <unordered_set>
 #include <boost/container/flat_map.hpp>
 #include <queue>
 #include <xbyak/xbyak.h>
@@ -166,6 +167,8 @@ struct PassInfo {
 
     // pick a single inst for a given value number
     std::unordered_map<u32, IR::Inst*> vn_to_inst;
+    // Avoid repeating detailed diagnostics for the same path-dependent Phi.
+    std::unordered_set<const IR::Inst*> logged_path_dependent_phis;
 
     // Bumped during codegen to assign offsets to readconsts
     u16 dst_off_dw;
@@ -186,6 +189,89 @@ struct PassInfo {
         return it.first->second;
     }
 };
+
+static void LogSrtValueGraph(const IR::Value& value, size_t depth,
+                             std::unordered_set<const IR::Inst*>& visited, size_t& budget);
+
+static void LogSrtBlockControl(const IR::Block* block, size_t depth,
+                               std::unordered_set<const IR::Inst*>& visited, size_t& budget) {
+    if (budget == 0) {
+        return;
+    }
+    const std::string indent(depth * 2, ' ');
+    LOG_ERROR(Render_Recompiler, "{}SRT predecessor block {} has {} successors", indent,
+              block->po_index, block->ImmSuccessors().size());
+    for (const IR::Block* successor : block->ImmSuccessors()) {
+        if (budget == 0) {
+            return;
+        }
+        --budget;
+        LOG_ERROR(Render_Recompiler, "{}  successor block {}", indent, successor->po_index);
+    }
+
+    const IR::Value branch_condition = block->branch_cond;
+    if (branch_condition.IsEmpty()) {
+        LOG_ERROR(Render_Recompiler, "{}  branch condition: <none>", indent);
+        return;
+    }
+    LOG_ERROR(Render_Recompiler, "{}  branch condition:", indent);
+    LogSrtValueGraph(branch_condition, depth + 1, visited, budget);
+}
+
+static void LogSrtValueGraph(const IR::Value& value, size_t depth,
+                             std::unordered_set<const IR::Inst*>& visited, size_t& budget) {
+    if (budget == 0) {
+        return;
+    }
+    --budget;
+    const std::string indent(depth * 2, ' ');
+
+    if (value.IsEmpty()) {
+        LOG_ERROR(Render_Recompiler, "{}<empty IR value>", indent);
+        return;
+    }
+    if (value.IsImmediate()) {
+        if (value.Type() == IR::Type::U1) {
+            LOG_ERROR(Render_Recompiler, "{}immediate U1 = {}", indent, value.U1());
+        } else if (value.Type() == IR::Type::U32) {
+            LOG_ERROR(Render_Recompiler, "{}immediate U32 = {:#x}", indent, value.U32());
+        } else {
+            LOG_ERROR(Render_Recompiler, "{}immediate type {}", indent,
+                      magic_enum::enum_name(value.Type()));
+        }
+        return;
+    }
+
+    const IR::Inst* inst = value.TryInst();
+    if (inst == nullptr) {
+        LOG_ERROR(Render_Recompiler, "{}<null IR instruction>", indent);
+        return;
+    }
+    const bool already_visited = !visited.insert(inst).second;
+    LOG_ERROR(Render_Recompiler, "{}{} at {:p}, block {}, {} args{}", indent,
+              magic_enum::enum_name(inst->GetOpcode()), static_cast<const void*>(inst),
+              inst->GetParent()->po_index, inst->NumArgs(),
+              already_visited ? " (already expanded)" : "");
+    if (already_visited || depth >= 10) {
+        return;
+    }
+
+    if (inst->GetOpcode() == IR::Opcode::Phi) {
+        for (size_t i = 0; i < inst->NumArgs() && budget != 0; ++i) {
+            const IR::Block* predecessor = inst->PhiBlock(i);
+            LOG_ERROR(Render_Recompiler, "{}  Phi input {} from block {}", indent, i,
+                      predecessor->po_index);
+            LogSrtBlockControl(predecessor, depth + 2, visited, budget);
+            LogSrtValueGraph(inst->Arg(i), depth + 2, visited, budget);
+        }
+        return;
+    }
+
+    for (size_t i = 0; i < inst->NumArgs() && budget != 0; ++i) {
+        LOG_ERROR(Render_Recompiler, "{}  arg {}", indent, i);
+        LogSrtValueGraph(inst->Arg(i), depth + 1, visited, budget);
+    }
+}
 } // namespace
 
 namespace Shader::Optimization {
@@ -578,26 +664,24 @@ static bool ComputeOffset(Xbyak::CodeGenerator& c, Xbyak::Reg32 reg, PassInfo& p
         const u32 common_value_number = pass_info.gvn_table.GetValueNumber(common_value);
         for (size_t i = 1; i < inst->NumArgs(); ++i) {
             if (pass_info.gvn_table.GetValueNumber(inst->Arg(i)) != common_value_number) {
-                LOG_ERROR(Render_Recompiler,
-                          "Cannot flatten path-dependent SRT Phi in block {} ({} incoming values)",
-                          inst->GetParent()->po_index, inst->NumArgs());
-                for (size_t arg_index = 0; arg_index < inst->NumArgs(); ++arg_index) {
-                    const IR::Value incoming = inst->Arg(arg_index);
-                    const u32 incoming_value_number = pass_info.gvn_table.GetValueNumber(incoming);
-                    const IR::Block* predecessor = inst->PhiBlock(arg_index);
-                    if (incoming.IsImmediate()) {
-                        LOG_ERROR(
-                            Render_Recompiler,
-                            "  SRT Phi input {} from block {} is immediate {:#x} (value number {})",
-                            arg_index, predecessor->po_index, incoming.U32(),
-                            incoming_value_number);
-                    } else if (const auto* incoming_inst = incoming.TryInst()) {
+                if (pass_info.logged_path_dependent_phis.insert(inst).second) {
+                    LOG_ERROR(
+                        Render_Recompiler,
+                        "Cannot flatten path-dependent SRT Phi in block {} ({} incoming values)",
+                        inst->GetParent()->po_index, inst->NumArgs());
+                    std::unordered_set<const IR::Inst*> visited;
+                    size_t budget = 64;
+                    for (size_t arg_index = 0; arg_index < inst->NumArgs() && budget != 0;
+                         ++arg_index) {
+                        const IR::Value incoming = inst->Arg(arg_index);
+                        const u32 incoming_value_number =
+                            pass_info.gvn_table.GetValueNumber(incoming);
+                        const IR::Block* predecessor = inst->PhiBlock(arg_index);
                         LOG_ERROR(Render_Recompiler,
-                                  "  SRT Phi input {} from block {} is {} defined in block {} "
-                                  "(value number {})",
-                                  arg_index, predecessor->po_index,
-                                  magic_enum::enum_name(incoming_inst->GetOpcode()),
-                                  incoming_inst->GetParent()->po_index, incoming_value_number);
+                                  "SRT Phi input {} from block {} (value number {})",
+                                  arg_index, predecessor->po_index, incoming_value_number);
+                        LogSrtBlockControl(predecessor, 1, visited, budget);
+                        LogSrtValueGraph(incoming, 1, visited, budget);
                     }
                 }
                 return false;
