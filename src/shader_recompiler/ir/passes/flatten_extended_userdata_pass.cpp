@@ -678,8 +678,8 @@ static bool ComputeOffset(Xbyak::CodeGenerator& c, Xbyak::Reg32 reg, PassInfo& p
                             pass_info.gvn_table.GetValueNumber(incoming);
                         const IR::Block* predecessor = inst->PhiBlock(arg_index);
                         LOG_ERROR(Render_Recompiler,
-                                  "SRT Phi input {} from block {} (value number {})",
-                                  arg_index, predecessor->po_index, incoming_value_number);
+                                  "SRT Phi input {} from block {} (value number {})", arg_index,
+                                  predecessor->po_index, incoming_value_number);
                         LogSrtBlockControl(predecessor, 1, visited, budget);
                         LogSrtValueGraph(incoming, 1, visited, budget);
                     }
