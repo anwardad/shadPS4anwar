@@ -502,6 +502,7 @@ static bool IsAllowedOffsetInstruction(const IR::Inst* inst) {
     case IR::Opcode::UMin32:
     case IR::Opcode::UMax32:
     case IR::Opcode::BitFieldUExtract:
+    case IR::Opcode::ReadFirstLane:
         return true;
     default:
         return false;
@@ -558,6 +559,15 @@ static bool ComputeOffset(Xbyak::CodeGenerator& c, Xbyak::Reg32 reg, PassInfo& p
         return true;
     case IR::Opcode::BitFieldUExtract:
         ABORT_ON_FAILURE(EmitComputeOffsetBitFieldUExtract(c, reg, pass_info, inst));
+        return true;
+    case IR::Opcode::ReadFirstLane:
+        // ReadFirstLane broadcasts a scalar. The SRT walker can reproduce it when
+        // its source is itself a user-data/constant-buffer offset expression.
+        if (inst->Arg(0).IsImmediate()) {
+            c.mov(reg, inst->Arg(0).U32());
+        } else {
+            ABORT_ON_FAILURE(ComputeOffset(c, reg, pass_info, inst->Arg(0)));
+        }
         return true;
     default:
         LOG_ERROR(Render_Recompiler, "Unexpected instruction for offset computation, {}",
