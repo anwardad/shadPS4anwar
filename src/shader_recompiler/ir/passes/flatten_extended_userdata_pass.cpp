@@ -583,7 +583,11 @@ static bool ComputeOffset(Xbyak::CodeGenerator& c, Xbyak::Reg32 reg, PassInfo& p
         }
         // All paths produce the same SRT offset, so selecting any incoming value
         // is equivalent and does not require reproducing the shader's control flow.
-        ABORT_ON_FAILURE(ComputeOffset(c, reg, pass_info, common_value));
+        if (common_value.IsImmediate()) {
+            c.mov(reg, common_value.U32());
+        } else {
+            ABORT_ON_FAILURE(ComputeOffset(c, reg, pass_info, common_value));
+        }
         return true;
     }
     default:
