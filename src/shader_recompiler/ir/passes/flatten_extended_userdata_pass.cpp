@@ -578,6 +578,28 @@ static bool ComputeOffset(Xbyak::CodeGenerator& c, Xbyak::Reg32 reg, PassInfo& p
         const u32 common_value_number = pass_info.gvn_table.GetValueNumber(common_value);
         for (size_t i = 1; i < inst->NumArgs(); ++i) {
             if (pass_info.gvn_table.GetValueNumber(inst->Arg(i)) != common_value_number) {
+                LOG_ERROR(Render_Recompiler,
+                          "Cannot flatten path-dependent SRT Phi in block {} ({} incoming values)",
+                          inst->GetParent()->po_index, inst->NumArgs());
+                for (size_t arg_index = 0; arg_index < inst->NumArgs(); ++arg_index) {
+                    const IR::Value incoming = inst->Arg(arg_index);
+                    const u32 incoming_value_number =
+                        pass_info.gvn_table.GetValueNumber(incoming);
+                    const IR::Block* predecessor = inst->PhiBlock(arg_index);
+                    if (incoming.IsImmediate()) {
+                        LOG_ERROR(Render_Recompiler,
+                                  "  SRT Phi input {} from block {} is immediate {:#x} (value number {})",
+                                  arg_index, predecessor->po_index, incoming.U32(),
+                                  incoming_value_number);
+                    } else if (const auto* incoming_inst = incoming.TryInst()) {
+                        LOG_ERROR(Render_Recompiler,
+                                  "  SRT Phi input {} from block {} is {} defined in block {} "
+                                  "(value number {})",
+                                  arg_index, predecessor->po_index,
+                                  magic_enum::enum_name(incoming_inst->GetOpcode()),
+                                  incoming_inst->GetParent()->po_index, incoming_value_number);
+                    }
+                }
                 return false;
             }
         }

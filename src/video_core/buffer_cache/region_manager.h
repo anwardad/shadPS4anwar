@@ -173,8 +173,7 @@ public:
             if (state[start_word] & start_mask) {
                 return true;
             }
-            const u64 interior_mask =
-                (u64{1} << end_word) - (u64{2} << start_word);
+            const u64 interior_mask = (u64{1} << end_word) - (u64{2} << start_word);
             return (state.set_summary & interior_mask) || (state[end_word] & end_mask);
         }
     }
